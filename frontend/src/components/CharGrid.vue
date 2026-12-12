@@ -14,13 +14,15 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
       :key="item.char"
       type="button"
       class="char-chip"
-      :class="[{ 'is-known': item.known, 'is-active': item.char === modelValue, 'is-wrong': wrong.includes(item.char) }, `is-${item.level}`]"
+      :class="[{ 'is-known': item.known, 'is-written': item.written, 'is-active': item.char === modelValue, 'is-wrong': wrong.includes(item.char) }, `is-${item.level}`]"
       role="option"
       :aria-selected="item.char === modelValue"
       :aria-label="`${item.char}，${item.level === 'write' ? '要求会写' : '只要认识'}${item.known ? '，已会读' : ''}${item.written ? '，已会写' : ''}${wrong.includes(item.char) ? '，在错题本里' : ''}`"
       @click="emit('update:modelValue', item.char)"
     >
       <span v-if="wrong.includes(item.char)" class="char-chip-wrong" aria-hidden="true">错</span>
+      <span v-if="item.written" class="char-chip-flag is-write" title="已会写" aria-hidden="true"></span>
+      <span v-if="item.known" class="char-chip-flag is-read" title="已会读" aria-hidden="true"></span>
       <span class="char-chip-pinyin">{{ item.pinyin ?? autoPinyin(item.char) }}</span>
       <span class="char-chip-char">{{ item.char }}</span>
       <span class="char-chip-level">{{ item.level === 'write' ? '会写' : '认读' }}</span>
@@ -81,10 +83,6 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
   line-height: 1.15;
 }
 
-.char-chip.is-known .char-chip-char {
-  color: var(--accent);
-}
-
 .char-chip-wrong {
   position: absolute;
   top: -5px;
@@ -127,15 +125,23 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
   color: var(--green);
 }
 
-/* 已经会读的字：右上角一个绿点 */
-.char-chip.is-known::after {
-  content: '';
+/* 状态点放在卡片上方，和左上角“错”标同一行，避免压住拼音 */
+.char-chip-flag {
   position: absolute;
-  right: 6px;
-  top: 6px;
-  width: 8px;
-  height: 8px;
+  top: -5px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
+  border: 1px solid var(--bg);
+}
+
+.char-chip-flag.is-read {
+  right: 19px;
+  background: var(--read);
+}
+
+.char-chip-flag.is-write {
+  right: 7px;
   background: var(--green);
 }
 

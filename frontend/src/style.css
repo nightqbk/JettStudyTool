@@ -11,6 +11,9 @@
   --amber-soft: #fdf3dc;
   --green: #2f855a;
   --green-soft: #e3f4ea;
+  /* 会读状态用蓝色，和会写的绿色区分开 */
+  --read: #2b6cb0;
+  --read-soft: #e7f0fa;
   --mark: #fff1b8;
   --grid-line: #e08a7a;
   --outline: #d8d1c3;

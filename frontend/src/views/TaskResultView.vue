@@ -108,7 +108,7 @@ function again(): void {
 .stat-value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
 .stat-label { font-size: 14px; color: var(--ink); }
 .stat-note { font-size: 12px; color: var(--muted); }
-.detail-card { display: grid; gap: 10px; }
+.detail-card { display: grid; gap: 12px; padding: 18px 20px; }
 .detail-title { margin: 0; font-size: 16px; font-weight: 600; }
 .detail-empty { padding: 16px; text-align: center; color: var(--muted); }
 .result-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -123,4 +123,7 @@ function again(): void {
 .result-foot { display: flex; justify-content: flex-end; gap: 10px; }
 .empty { padding: 24px; text-align: center; }
 .empty p { margin: 0 0 16px; }
+@media (max-width: 639px) {
+  .detail-card { padding: 14px; }
+}
 </style>

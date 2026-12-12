@@ -265,6 +265,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  padding: 0 4px;
 }
 .run-progress, .run-bar-right {
   display: flex;

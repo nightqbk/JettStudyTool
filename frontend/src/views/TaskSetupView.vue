@@ -175,6 +175,7 @@ function start(): void {
         <button type="button" class="filter-btn" :class="{ 'is-active': wrongOnly }" @click="wrongOnly = !wrongOnly">只看错题本</button>
       </div>
 
+      <p class="pick-hint">点字选入任务（左上角✓为已选）；卡片上方右侧绿点是已会写、蓝点是已会读。</p>
       <div class="pick-head">
         <span>候选 {{ candidates.length }} 个字，已选 <strong>{{ selected.size }}</strong> 个</span>
         <span class="pick-actions">
@@ -189,10 +190,14 @@ function start(): void {
           :key="item.char"
           type="button"
           class="pick-chip"
-          :class="[{ 'is-picked': selected.has(item.char) }, `is-${item.level}`]"
+          :class="[{ 'is-picked': selected.has(item.char), 'is-known': item.known, 'is-written': item.written }, `is-${item.level}`]"
           :aria-pressed="selected.has(item.char)"
+          :aria-label="`${item.char}，${item.level === 'write' ? '要求会写' : '认读字'}${item.known ? '，已会读' : ''}${item.written ? '，已会写' : ''}${selected.has(item.char) ? '，已选入任务' : ''}`"
           @click="toggleChar(item.char)"
         >
+          <span v-if="selected.has(item.char)" class="pick-check" aria-hidden="true">✓</span>
+          <span v-if="item.written" class="pick-flag is-write" title="已会写" aria-hidden="true"></span>
+          <span v-if="item.known" class="pick-flag is-read" title="已会读" aria-hidden="true"></span>
           <span class="pick-pinyin">{{ item.pinyin ?? autoPinyin(item.char) }}</span>
           <span class="pick-char">{{ item.char }}</span>
           <span class="pick-level">{{ item.level === 'write' ? '会写' : '认读' }}</span>
@@ -225,7 +230,7 @@ function start(): void {
 .setup-head { margin-bottom: 2px; }
 .setup-title { margin: 0; font-size: 22px; font-weight: 700; }
 .setup-sub { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
-.block { display: grid; gap: 12px; }
+.block { display: grid; gap: 14px; padding: 18px 20px; }
 .block-title { margin: 0; font-size: 16px; font-weight: 600; }
 .block-hint { margin: 0; font-size: 14px; color: var(--muted); }
 .books { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -244,12 +249,19 @@ function start(): void {
 .scope-option-count { font-size: 13px; color: var(--muted); }
 .filter-btn { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: 14px; color: var(--muted); }
 .filter-btn.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.pick-hint { margin: 0; font-size: 13px; color: var(--muted); }
 .pick-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 14px; color: var(--muted); }
 .pick-actions { display: inline-flex; gap: 12px; }
 .pick-empty { padding: 16px; text-align: center; color: var(--muted); font-size: 14px; }
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, 64px); gap: 8px; }
-.pick-chip { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 64px; min-height: 84px; padding: 6px 0; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
-.pick-chip.is-picked { border-color: var(--accent); background: var(--accent-soft); }
+.pick-chip { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 64px; min-height: 84px; padding: 6px 0; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
+/* 选入任务用绿色勾选表示，不用红色（红色看起来像报错） */
+.pick-chip.is-picked { border-color: var(--green); background: var(--green-soft); }
+.pick-check { position: absolute; top: -7px; left: -6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--green); color: #fff; font-size: 13px; font-weight: 700; line-height: 1; }
+/* 状态点放在卡片上方，和左上角✓对称，避免压住拼音 */
+.pick-flag { position: absolute; top: -5px; width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--bg); }
+.pick-flag.is-read { right: 19px; background: var(--read); }
+.pick-flag.is-write { right: 6px; background: var(--green); }
 .pick-pinyin { font-size: 11px; line-height: 1.2; color: var(--muted); }
 .pick-char { font-family: var(--kai); font-size: 30px; line-height: 1.2; }
 .pick-level { margin-top: 2px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 16px; }
@@ -266,8 +278,9 @@ function start(): void {
 .empty { padding: 24px; text-align: center; }
 .empty p { margin: 0 0 16px; }
 @media (max-width: 639px) {
+  .block { gap: 12px; padding: 14px 14px 16px; }
   .scope-options { grid-template-columns: 1fr; }
-  .pick-grid { grid-template-columns: repeat(auto-fill, 58px); }
+  .pick-grid { grid-template-columns: repeat(auto-fill, 58px); gap: 6px; }
   .pick-chip { width: 58px; }
 }
 </style>

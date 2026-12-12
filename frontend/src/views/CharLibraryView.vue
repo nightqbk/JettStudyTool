@@ -179,7 +179,7 @@ function open(char: string): void {
       <h2 class="library-title">{{ scopeTitle }}</h2>
       <p class="library-summary">
         共 {{ chars.length }} 个字，已会读 {{ knownCount }} 个，已会写 {{ writtenCount }} 个
-        <span class="legend"><i class="legend-dot is-write"></i>会写<i class="legend-dot is-recognize"></i>认读</span>
+        <span class="legend"><i class="legend-dot is-write"></i>会写<i class="legend-dot is-read"></i>会读</span>
       </p>
     </header>
 
@@ -188,7 +188,7 @@ function open(char: string): void {
     </div>
     <CharGrid v-else :chars="shown" :model-value="null" :wrong="store.wrongChars" wrap @update:model-value="open" />
 
-    <p class="library-hint">点一个字去学它；生字下方标着“会写”或“认读”，带“错”标记的字在错题本里，右上角有绿点的是已经会读的字。</p>
+    <p class="library-hint">点一个字去学它；生字下方标着“会写”或“认读”，左上角带“错”的在错题本里；卡片上方右侧绿点表示已会写、蓝点表示已会读。</p>
   </div>
 </template>
 
@@ -368,15 +368,15 @@ function open(char: string): void {
 .legend-dot {
   width: 10px;
   height: 10px;
-  border-radius: 3px;
+  border-radius: 50%;
 }
 
 .legend-dot.is-write {
-  background: var(--accent);
+  background: var(--green);
 }
 
-.legend-dot.is-recognize {
-  background: var(--green);
+.legend-dot.is-read {
+  background: var(--read);
 }
 
 .library-hint {
