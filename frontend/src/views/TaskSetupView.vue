@@ -2,8 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BookPicker from '../components/BookPicker.vue'
+import ScopePicker from '../components/ScopePicker.vue'
 import { autoPinyin } from '../pinyin'
-import { ALL_SCOPE, scopeCharsMulti, scopeOptions } from '../scope'
+import { ALL_SCOPE, scopeCharsMulti, scopeOptions, scopeTitleOf, shuffle } from '../scope'
 import { store } from '../store'
 import { taskActions } from '../taskSession'
 
@@ -17,20 +18,74 @@ const TRI: Array<{ value: TriState; label: string }> = [
 
 const router = useRouter()
 
+/** 记住上次的时长/筛选偏好；范围因为跟课本强相关，换册后失效所以不持久化 */
+const CONFIG_KEY = 'jett.task.setup'
+interface SavedConfig {
+  minutes: number
+  customMinutes: string
+  readFilter: TriState
+  writeFilter: TriState
+  wrongOnly: boolean
+  shuffled: boolean
+}
+function loadConfig(): SavedConfig {
+  try {
+    const raw = localStorage.getItem(CONFIG_KEY)
+    if (!raw) throw new Error('empty')
+    const value = JSON.parse(raw) as Partial<SavedConfig>
+    return {
+      minutes: value.minutes === 20 ? 20 : 15,
+      customMinutes: typeof value.customMinutes === 'string' ? value.customMinutes : '',
+      readFilter: value.readFilter === 'yes' || value.readFilter === 'no' ? value.readFilter : 'all',
+      writeFilter: value.writeFilter === 'yes' || value.writeFilter === 'no' ? value.writeFilter : 'all',
+      wrongOnly: value.wrongOnly === true,
+      shuffled: value.shuffled === true,
+    }
+  } catch {
+    return { minutes: 15, customMinutes: '', readFilter: 'all', writeFilter: 'all', wrongOnly: false, shuffled: false }
+  }
+}
+const saved = loadConfig()
+
 const scopeIds = ref<string[]>([ALL_SCOPE])
-const scopePanelOpen = ref(false)
-const readFilter = ref<TriState>('all')
-const writeFilter = ref<TriState>('all')
-const wrongOnly = ref(false)
+const readFilter = ref<TriState>(saved.readFilter)
+const writeFilter = ref<TriState>(saved.writeFilter)
+const wrongOnly = ref(saved.wrongOnly)
+const shuffled = ref(saved.shuffled)
 const selected = ref<Set<string>>(new Set())
 /** 预设 15 / 20 分钟，也可以自己填分钟数 */
-const minutes = ref(15)
-const customMinutes = ref('')
+const minutes = ref(saved.minutes)
+const customMinutes = ref(saved.customMinutes)
 const error = ref('')
+/** 筛选变化导致重新全选时给一句提示，避免静默覆盖孩子挑好的字 */
+const resetNotice = ref('')
+let resetNoticeTimer: number | undefined
+
+function saveConfig(): void {
+  const value: SavedConfig = {
+    minutes: minutes.value,
+    customMinutes: customMinutes.value,
+    readFilter: readFilter.value,
+    writeFilter: writeFilter.value,
+    wrongOnly: wrongOnly.value,
+    shuffled: shuffled.value,
+  }
+  try {
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(value))
+  } catch {
+    // 隐私模式下存不了就算了，不影响使用
+  }
+}
+
+/** 从当前候选里随机抽指定个数 */
+function pickRandom(count: number): void {
+  const pool = shuffle(candidates.value.map((item) => item.char))
+  selected.value = new Set(pool.slice(0, Math.min(count, pool.length)))
+}
 
 const options = computed(() => (store.book ? scopeOptions(store.book) : []))
 const scopes = computed(() => {
-  if (scopeIds.value.length === 0) return [ALL_SCOPE]
+  if (scopeIds.value.length === 0) return []
   const allowed = new Set(options.value.map((item) => item.value))
   const picked = scopeIds.value.filter((value) => allowed.has(value))
   return picked.length > 0 ? picked : [ALL_SCOPE]
@@ -50,18 +105,34 @@ const candidates = computed(() => {
 })
 
 // 换了范围或筛选条件后，默认全选当前候选，孩子可以再点掉不要的字
+let firstCandidates = true
 watch(
   candidates,
   (list) => {
     selected.value = new Set(list.map((item) => item.char))
+    if (!firstCandidates) {
+      resetNotice.value = '候选范围变了，已重新全选，请再确认要学的字。'
+      window.clearTimeout(resetNoticeTimer)
+      resetNoticeTimer = window.setTimeout(() => { resetNotice.value = '' }, 4000)
+    }
+    firstCandidates = false
   },
   { immediate: true },
 )
 
-const scopeTitle = computed(() => {
-  if (scopes.value.length === 1) return options.value.find((item) => item.value === scopes.value[0])?.title ?? '全部生字'
-  return `已选 ${scopes.value.length} 项`
+/** 时长与字数的匹配提示：每字平均停留秒数太少或太多时提醒 */
+const pace = computed(() => {
+  const count = selected.value.size
+  const seconds = effectiveMinutes.value * 60
+  if (count === 0 || seconds <= 0) return null
+  const perChar = Math.round(seconds / count)
+  let level: 'ok' | 'fast' | 'slow' = 'ok'
+  if (perChar < 5) level = 'fast'
+  else if (perChar > 60) level = 'slow'
+  return { perChar, level }
 })
+
+const scopeTitle = computed(() => (store.book ? scopeTitleOf(store.book, scopes.value) : '全部生字'))
 
 const effectiveMinutes = computed(() => {
   // type="number" 上 v-model 会把值转成 number，空串时是 ''
@@ -69,15 +140,6 @@ const effectiveMinutes = computed(() => {
   const custom = Number(raw)
   return raw !== '' && Number.isFinite(custom) && custom > 0 ? custom : minutes.value
 })
-
-function toggleScope(value: string): void {
-  if (value === ALL_SCOPE) {
-    scopeIds.value = scopeIds.value.includes(ALL_SCOPE) ? [] : [ALL_SCOPE]
-    return
-  }
-  const rest = scopeIds.value.filter((item) => item !== ALL_SCOPE)
-  scopeIds.value = rest.includes(value) ? rest.filter((item) => item !== value) : [...rest, value]
-}
 
 function toggleChar(char: string): void {
   const next = new Set(selected.value)
@@ -101,9 +163,13 @@ function start(): void {
     error.value = '一次最多学 240 分钟'
     return
   }
-  // 按课本顺序排好，学习时从左到右
-  const chars = candidates.value.filter((item) => selected.value.has(item.char)).map((item) => item.char)
-  taskActions.start(chars, Math.round(total * 60))
+  // 按课本顺序排好；开了“打乱顺序”就随机排列，让相同的字每次顺序不同
+  const picked = candidates.value.filter((item) => selected.value.has(item.char))
+  const levels = Object.fromEntries(picked.map((item) => [item.char, item.level]))
+  let chars = picked.map((item) => item.char)
+  if (shuffled.value) chars = shuffle(chars)
+  saveConfig()
+  taskActions.start(chars, Math.round(total * 60), store.learnerId, shuffled.value, levels)
   void router.push('/task/run')
 }
 </script>
@@ -127,27 +193,7 @@ function start(): void {
 
       <div class="books"><BookPicker /></div>
 
-      <div class="scope-field">
-        <span class="scope-label">字库范围</span>
-        <button type="button" class="scope-toggle" :aria-expanded="scopePanelOpen" @click="scopePanelOpen = !scopePanelOpen">
-          <span>{{ scopeTitle }}</span>
-          <span class="scope-caret" :class="{ 'is-open': scopePanelOpen }" aria-hidden="true">▾</span>
-        </button>
-      </div>
-
-      <div v-if="scopePanelOpen" class="scope-panel">
-        <div class="scope-panel-head">
-          <button type="button" class="link-btn" @click="scopeIds = [ALL_SCOPE]">全选（整册）</button>
-          <button type="button" class="link-btn" @click="scopeIds = []">清空</button>
-        </div>
-        <div class="scope-options">
-          <label v-for="item in options" :key="item.value" class="scope-option">
-            <input type="checkbox" :value="item.value" :checked="scopes.includes(item.value)" @change="toggleScope(item.value)" />
-            <span class="scope-option-label">{{ item.label }}</span>
-            <span class="scope-option-count">{{ item.count }}</span>
-          </label>
-        </div>
-      </div>
+      <ScopePicker v-model="scopeIds" :title="scopeTitle" />
 
       <div class="filter-groups">
         <div class="filter-group">
@@ -176,9 +222,12 @@ function start(): void {
       </div>
 
       <p class="pick-hint">点字选入任务（左上角✓为已选）；卡片上方右侧绿点是已会写、蓝点是已会读。</p>
+      <p v-if="resetNotice" class="reset-notice">{{ resetNotice }}</p>
       <div class="pick-head">
         <span>候选 {{ candidates.length }} 个字，已选 <strong>{{ selected.size }}</strong> 个</span>
         <span class="pick-actions">
+          <button type="button" class="link-btn" :disabled="candidates.length === 0" @click="pickRandom(10)">随机抽 10</button>
+          <button type="button" class="link-btn" :disabled="candidates.length === 0" @click="pickRandom(20)">随机抽 20</button>
           <button type="button" class="link-btn" @click="selected = new Set(candidates.map((item) => item.char))">全选</button>
           <button type="button" class="link-btn" @click="selected = new Set()">清空</button>
         </span>
@@ -208,14 +257,23 @@ function start(): void {
     <section class="card block">
       <h2 class="block-title">第二步 · 选择学习时长</h2>
       <div class="durations">
-        <button type="button" class="duration-btn" :class="{ 'is-active': !customMinutes && minutes === 15 }" @click="minutes = 15; customMinutes = ''">15 分钟</button>
-        <button type="button" class="duration-btn" :class="{ 'is-active': !customMinutes && minutes === 20 }" @click="minutes = 20; customMinutes = ''">20 分钟</button>
+        <button type="button" class="duration-btn" :class="{ 'is-active': !customMinutes && minutes === 15 }" @click="minutes = 15; customMinutes = ''; saveConfig()">15 分钟</button>
+        <button type="button" class="duration-btn" :class="{ 'is-active': !customMinutes && minutes === 20 }" @click="minutes = 20; customMinutes = ''; saveConfig()">20 分钟</button>
         <label class="custom-duration">
           <span>自定义</span>
-          <input v-model="customMinutes" type="number" min="1" max="240" step="1" inputmode="numeric" placeholder="分钟" />
+          <input v-model="customMinutes" type="number" min="1" max="240" step="1" inputmode="numeric" placeholder="分钟" @change="saveConfig" />
         </label>
       </div>
+      <label class="shuffle-toggle">
+        <input v-model="shuffled" type="checkbox" @change="saveConfig" />
+        <span>打乱这些字的顺序（每次学起来不一样）</span>
+      </label>
       <p class="block-hint">这次大约学 {{ effectiveMinutes || 0 }} 分钟。切到其他应用时暂停计时，回来继续。</p>
+      <p v-if="pace" class="pace-hint" :class="`is-${pace.level}`">
+        <template v-if="pace.level === 'ok'">每个字平均约 {{ pace.perChar }} 秒，节奏合适。</template>
+        <template v-else-if="pace.level === 'fast'">每个字平均只有 {{ pace.perChar }} 秒，有点赶；建议少选几个字或多给几分钟。</template>
+        <template v-else>每个字平均 {{ pace.perChar }} 秒，字偏少；可以多挑几个字一起学。</template>
+      </p>
     </section>
 
     <div v-if="error" class="form-error">{{ error }}</div>
@@ -234,24 +292,16 @@ function start(): void {
 .block-title { margin: 0; font-size: var(--fs-16); font-weight: 600; }
 .block-hint { margin: 0; font-size: var(--fs-14); color: var(--muted); }
 .books { display: flex; flex-wrap: wrap; gap: var(--space-5); }
-.scope-field, .scope-panel-head, .filter-groups, .filter-group { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
-.scope-field { gap: var(--space-4); }
-.scope-label, .filter-label { font-size: var(--fs-14); color: var(--muted); }
-.scope-toggle { flex: 1; min-width: 0; min-height: 42px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: var(--fs-16); text-align: left; }
-.scope-caret { color: var(--muted); transition: transform 160ms ease; }
-.scope-caret.is-open { transform: rotate(180deg); }
-.scope-panel { display: grid; gap: var(--space-4); padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
-.link-btn { min-height: 30px; padding: 0 4px; border: 0; background: transparent; color: var(--accent); font-size: var(--fs-14); }
-.scope-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--space-2) var(--space-6); max-height: 240px; overflow-y: auto; }
-.scope-option { display: flex; align-items: center; gap: var(--space-3); min-width: 0; font-size: var(--fs-14); }
-.scope-option input { accent-color: var(--accent); }
-.scope-option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scope-option-count { font-size: var(--fs-13); color: var(--muted); }
+.filter-groups, .filter-group { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
+.filter-label { font-size: var(--fs-14); color: var(--muted); }
+.link-btn { min-height: var(--tap-sm); padding: 0 4px; border: 0; background: transparent; color: var(--accent); font-size: var(--fs-14); }
 .filter-btn { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: var(--fs-14); color: var(--muted); }
 .filter-btn.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .pick-hint { margin: 0; font-size: var(--fs-13); color: var(--muted); }
+.reset-notice { margin: 0; padding: 8px 12px; border-radius: var(--radius-lg); background: var(--amber-soft); color: var(--amber); font-size: var(--fs-13); }
 .pick-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); font-size: var(--fs-14); color: var(--muted); }
-.pick-actions { display: inline-flex; gap: var(--space-5); }
+.pick-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-5); }
+.link-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .pick-empty { padding: 16px; text-align: center; color: var(--muted); font-size: var(--fs-14); }
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, 64px); gap: var(--space-3); }
 .pick-chip { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 64px; min-height: 84px; padding: 6px 0; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
@@ -272,6 +322,11 @@ function start(): void {
 .duration-btn.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .custom-duration { display: inline-flex; align-items: center; gap: var(--space-3); font-size: var(--fs-14); color: var(--muted); }
 .custom-duration input { width: 90px; min-height: var(--tap-lg); padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: var(--fs-16); }
+.shuffle-toggle { display: inline-flex; align-items: center; gap: var(--space-3); font-size: var(--fs-14); color: var(--ink); cursor: pointer; }
+.shuffle-toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+.pace-hint { margin: 0; padding: 8px 12px; border-radius: var(--radius-lg); font-size: var(--fs-13); }
+.pace-hint.is-ok { background: var(--green-soft); color: var(--green); }
+.pace-hint.is-fast, .pace-hint.is-slow { background: var(--amber-soft); color: var(--amber); }
 .form-error { padding: 10px 14px; border-radius: 12px; background: var(--amber-soft, var(--accent-soft)); color: var(--accent); font-size: var(--fs-14); }
 .setup-foot { display: flex; justify-content: flex-end; }
 .start-btn { min-height: 48px; padding: 0 28px; font-size: var(--fs-17); }
@@ -279,7 +334,6 @@ function start(): void {
 .empty p { margin: 0 0 16px; }
 @media (max-width: 639px) {
   .block { gap: var(--space-5); padding: 14px 14px 16px; }
-  .scope-options { grid-template-columns: 1fr; }
   .pick-grid { grid-template-columns: repeat(auto-fill, 58px); gap: var(--space-2); }
   .pick-chip { width: 58px; }
 }

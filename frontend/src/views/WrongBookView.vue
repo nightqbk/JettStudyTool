@@ -97,7 +97,10 @@ watch(() => store.learnerId, load)
             一共 {{ entries.length }} 个字。答错的字会自动收进来，连续答对 {{ REQUIRED_STREAK }} 次会自动移出；也可以手动移出。
           </p>
         </div>
-        <RouterLink to="/quiz?scope=wrong" class="btn btn-primary">练习错题本</RouterLink>
+        <div class="head-actions">
+          <RouterLink to="/wrongbook/print" class="btn">打印练习纸</RouterLink>
+          <RouterLink to="/quiz?scope=wrong" class="btn btn-primary">练习错题本</RouterLink>
+        </div>
       </header>
 
       <p v-if="error" class="wrongbook-error">{{ error }}</p>
@@ -173,6 +176,19 @@ watch(() => store.learnerId, load)
   margin: 4px 0 0;
   color: var(--muted);
   font-size: var(--fs-14);
+}
+
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.head-actions .btn {
+  min-height: var(--tap-md);
+  padding: 0 var(--space-5);
+  font-size: var(--fs-14);
+  text-decoration: none;
 }
 
 .wrongbook-error {

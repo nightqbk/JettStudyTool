@@ -96,6 +96,25 @@ public sealed class AppDb(IWebHostEnvironment env)
         """,
         // 同一次学习（同一个孩子、同一个字、同一个开始时间）只留一条，之后只补记时长
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_study_log_session ON study_log (learner_id, char, studied_at)",
+        // 每次限时任务执行情况一条；session_key 用开始时间，重复上报只更新不新增
+        """
+        CREATE TABLE IF NOT EXISTS task_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            learner_id INTEGER NOT NULL,
+            session_key TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            finished_at TEXT NOT NULL,
+            target_seconds INTEGER NOT NULL DEFAULT 0,
+            elapsed_seconds INTEGER NOT NULL DEFAULT 0,
+            char_count INTEGER NOT NULL DEFAULT 0,
+            studied_count INTEGER NOT NULL DEFAULT 0,
+            counted_count INTEGER NOT NULL DEFAULT 0,
+            completion INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'completed',
+            detail TEXT NOT NULL DEFAULT '[]',
+            UNIQUE (learner_id, session_key)
+        )
+        """,
     ];
 
     public string DataDir => Path.Combine(env.ContentRootPath, "data");
@@ -358,6 +377,14 @@ public sealed class AppDb(IWebHostEnvironment env)
                 Execute(connection, transaction,
                     "UPDATE chars SET words = $words WHERE char = $char AND words = '[]'",
                     ("$char", character), ("$words", JsonSerializer.Serialize(words)));
+            }
+            // 这个字以前导入过、还没有例句时（例如下册刚补写的例句），用文件里的例句补上；
+            // 家长填过的例句不覆盖。
+            if (sentences.Length > 0)
+            {
+                Execute(connection, transaction,
+                    "UPDATE chars SET sentences = $sentences WHERE char = $char AND sentences = '[]'",
+                    ("$char", character), ("$sentences", JsonSerializer.Serialize(sentences)));
             }
             Execute(connection, transaction,
                 "INSERT INTO lesson_chars (lesson_id, char, level, sort_order) VALUES ($lesson, $char, $level, $order)\n"

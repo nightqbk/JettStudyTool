@@ -5,6 +5,7 @@ import CharCard from '../components/CharCard.vue'
 import { placesOf } from '../scope'
 import { currentLearner, store, storeActions } from '../store'
 import { taskActions, taskState } from '../taskSession'
+import { formatDuration } from '../time'
 import type { CharDetail } from '../types'
 
 const router = useRouter()
@@ -24,6 +25,8 @@ const error = ref('')
 const remaining = ref(0)
 const editing = ref(false)
 const tracing = ref(false)
+/** 结束任务的二次确认弹层 */
+const confirmExit = ref(false)
 
 const currentLevel = computed(() => store.book?.allChars.find((item) => item.char === currentChar.value)?.level ?? 'recognize')
 const where = computed(() => {
@@ -37,6 +40,7 @@ function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
 const remainingLabel = computed(() => `${pad(Math.floor(remaining.value / 60))}:${pad(remaining.value % 60)}`)
+const formatElapsed = computed(() => formatDuration(taskState.session?.elapsed ?? 0))
 
 // ---- 计时：整段任务按前台可见时间倒计时，当前字按同样的规则记学习 ----
 const TICK_MS = 200
@@ -122,7 +126,7 @@ function tick(): void {
     persistStats()
     lastPersistAt = now
   }
-  if (taskMs >= targetMs) finishTask()
+  if (taskMs >= targetMs) finishTask('completed')
 }
 
 /** 换字或结束时，把当前字多出来的时长补记。 */
@@ -132,13 +136,27 @@ function settleCard(): void {
   persistStats()
 }
 
-function finishTask(): void {
+function finishTask(reason: 'completed' | 'stopped'): void {
   if (!running) return
   running = false
   window.clearInterval(timer)
   settleCard()
-  taskActions.finish()
+  taskActions.finish(reason)
   void router.push('/task/result')
+}
+
+/** 手动点“结束任务”：先弹确认，避免误触丢进度 */
+function askExit(): void {
+  confirmExit.value = true
+}
+
+function cancelExit(): void {
+  confirmExit.value = false
+}
+
+function confirmFinish(): void {
+  confirmExit.value = false
+  finishTask('stopped')
 }
 
 function step(delta: 1 | -1): void {
@@ -186,6 +204,9 @@ watch(
       })
       .finally(() => {
         if (currentChar.value === char) loading.value = false
+        // 当前字加载完就后台预读下一个字，翻页时不用再等网络
+        const next = chars.value[index.value + 1]
+        if (next) storeActions.prefetchDetail(next)
       })
   },
   { immediate: true },
@@ -225,7 +246,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="run-bar-right">
         <span class="run-learner">{{ currentLearner?.name ?? '' }}</span>
-        <button type="button" class="btn exit-btn" @click="finishTask">结束任务</button>
+        <button type="button" class="btn exit-btn" @click="askExit">结束任务</button>
       </div>
     </header>
 
@@ -247,6 +268,17 @@ onBeforeUnmount(() => {
         @tracing="tracing = $event"
       />
       <div v-else class="empty card">{{ loading ? '正在加载…' : '没有可学的字' }}</div>
+    </div>
+
+    <div v-if="confirmExit" class="confirm-backdrop" @click.self="cancelExit">
+      <div class="confirm-box card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <h2 id="confirm-title" class="confirm-title">现在结束任务？</h2>
+        <p class="confirm-text">已经学了 {{ formatElapsed }}，这次的结果会照常存档。确定要提前结束吗？</p>
+        <div class="confirm-actions">
+          <button type="button" class="btn" @click="cancelExit">继续学习</button>
+          <button type="button" class="btn btn-primary" @click="confirmFinish">确定结束</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -291,6 +323,13 @@ onBeforeUnmount(() => {
 }
 .run-stage > * { width: 100%; max-width: 960px; }
 .empty { padding: 24px; text-align: center; }
+
+/* 结束任务二次确认 */
+.confirm-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: var(--scrim); }
+.confirm-box { width: min(100%, 380px); padding: 22px 24px; display: grid; gap: var(--space-4); }
+.confirm-title { margin: 0; font-size: var(--fs-18); font-weight: 600; }
+.confirm-text { margin: 0; font-size: var(--fs-14); color: var(--muted); line-height: 1.6; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-4); }
 @media (max-width: 639px) {
   .run-clock { font-size: var(--fs-22); }
   .run-learner { display: none; }

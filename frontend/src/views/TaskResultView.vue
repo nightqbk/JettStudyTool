@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { saveTaskRun } from '../api'
 import { autoPinyin } from '../pinyin'
 import { store } from '../store'
 import { taskActions, taskState, type TaskCharStat } from '../taskSession'
 import { formatDuration } from '../time'
+import type { TaskRunChar } from '../types'
 
 const router = useRouter()
 const session = computed(() => taskState.session)
@@ -18,9 +20,10 @@ const rows = computed<Row[]>(() => {
   const current = session.value
   if (!current) return []
   return current.chars.map((char) => {
-    const stat = current.perChar[char] ?? { char, seconds: 0, studyCount: 0 }
+    const stat = current.perChar[char] ?? { char, seconds: 0, studyCount: 0, level: 'recognize' as const }
     const entry = store.book?.allChars.find((item) => item.char === char)
-    return { ...stat, pinyin: entry?.pinyin ?? autoPinyin(char), level: entry?.level ?? 'recognize' }
+    // 级别以任务开始时固化的为准，找不到时再退回课本数据
+    return { ...stat, pinyin: entry?.pinyin ?? autoPinyin(char), level: stat.level ?? entry?.level ?? 'recognize' }
   })
 })
 
@@ -33,10 +36,46 @@ const completion = computed(() => {
   return Math.min(100, Math.round(((session.value?.elapsed ?? 0) / target) * 100))
 })
 
+/** 上报状态：idle=未报，saving=上报中，saved=已存档，failed=失败 */
+const reportState = ref<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+
+/** 把这次任务的执行情况存档；用开始时间做幂等键，重复进入结果页也不会多记。 */
+function reportRun(): void {
+  const current = session.value
+  if (!current) return
+  // 用任务开始时绑定的孩子上报，避免运行中切换孩子后记错人
+  const learnerId = current.learnerId ?? store.learnerId
+  if (learnerId === null) return
+  const detail: TaskRunChar[] = rows.value.map((row) => ({
+    char: row.char,
+    level: row.level,
+    seconds: Math.round(row.seconds),
+    studyCount: row.studyCount,
+  }))
+  reportState.value = 'saving'
+  void saveTaskRun(learnerId, {
+    sessionKey: current.startedAt,
+    startedAt: current.startedAt,
+    finishedAt: current.finishedAt ?? new Date().toISOString(),
+    targetSeconds: current.targetSeconds,
+    elapsedSeconds: Math.round(current.elapsed),
+    charCount: current.chars.length,
+    studiedCount: studiedCount.value,
+    countedCount: countedCount.value,
+    completion: completion.value,
+    status: current.finishReason === 'stopped' ? 'stopped' : 'completed',
+    detail,
+  })
+    .then(() => { reportState.value = 'saved' })
+    .catch(() => { reportState.value = 'failed' })
+}
+
+onMounted(reportRun)
+
 function again(): void {
   const current = session.value
   if (!current) return
-  taskActions.start([...current.chars], current.targetSeconds)
+  taskActions.start([...current.chars], current.targetSeconds, current.learnerId ?? store.learnerId, current.shuffled)
   void router.push('/task/run')
 }
 </script>
@@ -49,9 +88,13 @@ function again(): void {
 
   <div v-else class="result">
     <header class="result-head">
-      <span class="result-badge">{{ session.status === 'finished' ? '任务完成' : '任务已结束' }}</span>
+      <span class="result-badge" :class="{ 'is-stopped': session.finishReason === 'stopped' }">{{ session.finishReason === 'stopped' ? '中途结束' : '任务完成' }}</span>
       <h1 class="result-title">这次学了什么</h1>
-      <p class="result-sub">这次学到的字都记在下面，结果只保存在当前浏览器里，不会存进数据库。</p>
+      <p class="result-sub">
+        这次学到的字都记在下面，并已存档到「记录 · 任务记录」方便以后对比。
+        <span v-if="reportState === 'saving'">正在存档…</span>
+        <span v-else-if="reportState === 'failed'" class="report-fail">存档失败，请检查服务后刷新页面重试。</span>
+      </p>
     </header>
 
     <section class="stats">
@@ -101,8 +144,10 @@ function again(): void {
 .result { display: grid; gap: var(--space-7); }
 .result-head { margin-bottom: 2px; }
 .result-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: var(--fs-13); }
+.result-badge.is-stopped { background: var(--amber-soft); color: var(--amber); }
 .result-title { margin: 6px 0 0; font-size: var(--fs-22); font-weight: 700; }
 .result-sub { margin: 4px 0 0; font-size: var(--fs-14); color: var(--muted); }
+.report-fail { color: var(--danger); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-4); }
 .stat-card { display: flex; flex-direction: column; gap: 2px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
 .stat-value { font-size: var(--fs-24); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }

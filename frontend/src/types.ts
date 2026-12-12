@@ -70,6 +70,46 @@ export interface StudyLog {
   seconds: number
 }
 
+/** 任务执行记录里，每个字的停留情况 */
+export interface TaskRunChar {
+  char: string
+  level: CharLevel
+  seconds: number
+  studyCount: number
+}
+
+/** 一次限时任务的执行档案，供家长事后分析；与逐字学习记录 study_log 分开存 */
+export interface TaskRunRecord {
+  id: number
+  sessionKey: string
+  startedAt: string
+  finishedAt: string
+  targetSeconds: number
+  elapsedSeconds: number
+  charCount: number
+  studiedCount: number
+  countedCount: number
+  completion: number
+  /** completed=到时间自然完成；stopped=中途手动结束 */
+  status: 'completed' | 'stopped'
+  detail: TaskRunChar[]
+}
+
+/** 上报一次任务执行情况；sessionKey 用任务开始时间，重复上报只更新 */
+export interface TaskRunInput {
+  sessionKey: string
+  startedAt: string
+  finishedAt: string
+  targetSeconds: number
+  elapsedSeconds: number
+  charCount: number
+  studiedCount: number
+  countedCount: number
+  completion: number
+  status: 'completed' | 'stopped'
+  detail: TaskRunChar[]
+}
+
 export interface WrongLesson {
   bookTitle: string
   lessonTitle: string

@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BookPicker from '../components/BookPicker.vue'
 import CharGrid from '../components/CharGrid.vue'
-import { ALL_SCOPE, lessonOf, scopeCharsMulti, scopeOptions } from '../scope'
+import ScopePicker from '../components/ScopePicker.vue'
+import { ALL_SCOPE, lessonOf, scopeCharsMulti, scopeOptions, scopeTitleOf } from '../scope'
 import { store } from '../store'
 
 type TriState = 'all' | 'yes' | 'no'
@@ -29,7 +30,6 @@ const scopeIds = ref<string[]>(initialScopes())
 const readFilter = ref<TriState>('all')
 const writeFilter = ref<TriState>('all')
 const wrongOnly = ref(false)
-const scopePanelOpen = ref(false)
 
 const options = computed(() => (store.book ? scopeOptions(store.book) : []))
 
@@ -63,31 +63,7 @@ watch(
   },
 )
 
-const scopeTitle = computed(() => {
-  if (scopes.value.length === 0) return '未选择范围'
-  if (scopes.value.length === 1) {
-    return options.value.find((item) => item.value === scopes.value[0])?.title ?? '全部生字'
-  }
-  return `已选 ${scopes.value.length} 项`
-})
-
-/** “整册”和其他范围互斥：勾上整册就只留整册，勾具体范围就先去掉整册 */
-function toggleScope(value: string): void {
-  if (value === ALL_SCOPE) {
-    scopeIds.value = scopeIds.value.includes(ALL_SCOPE) ? [] : [ALL_SCOPE]
-    return
-  }
-  const rest = scopeIds.value.filter((item) => item !== ALL_SCOPE)
-  scopeIds.value = rest.includes(value) ? rest.filter((item) => item !== value) : [...rest, value]
-}
-
-function selectAll(): void {
-  scopeIds.value = [ALL_SCOPE]
-}
-
-function clearAll(): void {
-  scopeIds.value = []
-}
+const scopeTitle = computed(() => (store.book ? scopeTitleOf(store.book, scopes.value) : '全部生字'))
 
 // 点一个字回到学字页面学它；学字页的范围是单选，这里按这个字所在的课文定位
 function open(char: string): void {
@@ -113,27 +89,7 @@ function open(char: string): void {
       <BookPicker />
     </div>
 
-    <div class="scope-field">
-      <span class="scope-label">字库范围</span>
-      <button type="button" class="scope-toggle" :aria-expanded="scopePanelOpen" @click="scopePanelOpen = !scopePanelOpen">
-        <span>{{ scopeTitle }}</span>
-        <span class="scope-caret" :class="{ 'is-open': scopePanelOpen }" aria-hidden="true">▾</span>
-      </button>
-    </div>
-
-    <div v-if="scopePanelOpen" class="scope-panel">
-      <div class="scope-panel-head">
-        <button type="button" class="link-btn" @click="selectAll">全选（整册）</button>
-        <button type="button" class="link-btn" @click="clearAll">清空</button>
-      </div>
-      <div class="scope-options">
-        <label v-for="item in options" :key="item.value" class="scope-option">
-          <input type="checkbox" :value="item.value" :checked="scopes.includes(item.value)" @change="toggleScope(item.value)" />
-          <span class="scope-option-label">{{ item.label }}</span>
-          <span class="scope-option-count">{{ item.count }}</span>
-        </label>
-      </div>
-    </div>
+    <ScopePicker v-model="scopeIds" :title="scopeTitle" />
 
     <div class="filter-groups" role="group" aria-label="按掌握情况筛选">
       <div class="filter-group">
@@ -203,104 +159,6 @@ function open(char: string): void {
   align-items: center;
   gap: var(--space-5);
   flex-wrap: wrap;
-}
-
-.scope-field {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-.scope-label {
-  flex: 0 0 auto;
-  font-size: var(--fs-14);
-  color: var(--muted);
-}
-
-.scope-toggle {
-  flex: 1;
-  min-width: 0;
-  min-height: var(--tap-lg);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-  font-size: var(--fs-16);
-  text-align: left;
-}
-
-.scope-caret {
-  flex: 0 0 auto;
-  color: var(--muted);
-  transition: transform 160ms ease;
-}
-
-.scope-caret.is-open {
-  transform: rotate(180deg);
-}
-
-.scope-panel {
-  display: grid;
-  gap: var(--space-4);
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-}
-
-.scope-panel-head {
-  display: flex;
-  gap: var(--space-7);
-}
-
-.link-btn {
-  min-height: 30px;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font-size: var(--fs-14);
-}
-
-.scope-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: var(--space-2) var(--space-6);
-  max-height: 280px;
-  overflow-y: auto;
-}
-
-.scope-option {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  font-size: var(--fs-14);
-  cursor: pointer;
-}
-
-.scope-option input {
-  flex: 0 0 auto;
-  accent-color: var(--accent);
-}
-
-.scope-option-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.scope-option-count {
-  flex: 0 0 auto;
-  font-size: var(--fs-13);
-  color: var(--muted);
 }
 
 .filter-groups {
@@ -395,11 +253,6 @@ function open(char: string): void {
 }
 
 @media (max-width: 639px) {
-  .scope-options {
-    grid-template-columns: 1fr;
-    max-height: 240px;
-  }
-
   .filter-btn {
     min-height: 36px;
     padding: 0 12px;

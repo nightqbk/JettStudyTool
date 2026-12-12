@@ -286,4 +286,20 @@ async function onSwitch(event: Event): Promise<void> {
     display: none;
   }
 }
+
+/* 打印错题练习纸时隐藏全站顶栏和错误提示，只留打印内容 */
+@media print {
+  .app-bar,
+  .app-error {
+    display: none !important;
+  }
+
+  .app,
+  .app-main {
+    display: block;
+    max-width: none;
+    padding: 0;
+    margin: 0;
+  }
+}
 </style>

@@ -34,16 +34,18 @@ data/characters.json            生字表的导入文件
 data/app.db                     SQLite 数据库（真实学习数据，不要提交）
 data/hanzi/                     笔顺数据缓存
 frontend/src/
-  main.ts                       路由：/ 学字、/chars 字库、/quiz 测验、/wrongbook 错题本、/history 记录、/settings 设置
+  main.ts                       路由：/ 学字、/chars 字库、/quiz 测验、/wrongbook 错题本、/wrongbook/print 错题打印、/history 记录、/settings 设置
   store.ts、api.ts、types.ts    状态、接口调用、类型
   components/CharCard.vue       字卡（布局最复杂，见下文）
   components/CharEditor.vue     编辑拼音、词语、例句
   components/CharGrid.vue       字库和测验里的字块
   components/QuizStroke.vue     测验里的描红题
   scope.ts                      学习范围（整册、单元、课文）和字所在的课文
+  components/ScopePicker.vue    字库/任务共用的树形范围选择器（搜索、单元联动、半选）
   ui.ts                         手机上学字页菜单的开关状态（App.vue 与 StudyView.vue 共用）
   quiz.ts、pinyin.ts、speech.ts、time.ts
-  views/                        各页面
+  views/WrongPrintView.vue      错题描红打印纸（田字格描红+临摹+填写线，@media print 隐藏导航）
+  views/                        其余各页面
   style.css                     全局样式和字体
 wwwroot/                        前端构建产物，不要手改
 .workbuddy/memory/              项目备忘和每天的工作记录
@@ -59,6 +61,8 @@ wwwroot/                        前端构建产物，不要手改
 | `PUT /api/learners/{id}/chars/{char}` | 标记会读/会写（`{ known }`、`{ written }`，可单独提交） |
 | `PUT /api/learners/{id}/study` | 上报一次学习（开始时间、停留秒数） |
 | `GET /api/learners/{id}/study-logs` | 最近 500 条学习记录 |
+| `PUT /api/learners/{id}/task-runs` | 上报一次任务执行情况（幂等，键为开始时间） |
+| `GET /api/learners/{id}/task-runs` | 最近 100 条任务执行记录（含逐字明细） |
 | `POST /api/learners/{id}/answers` | 测验作答，答错进错题本 |
 | `PUT/DELETE /api/learners/{id}/wrongbook/{char}`、`GET /api/wrongbook` | 错题本 |
 | `POST /api/textbook/import` | 重新导入生字表 |
@@ -66,28 +70,29 @@ wwwroot/                        前端构建产物，不要手改
 
 ## 数据库
 
-`data/app.db` 里的表：`books`、`lessons`、`lesson_chars`（`level` 为 `write` 会写或 `recognize` 认读）、`chars`、`learners`、`char_status`、`study_log`、`wrong_book`、`meta`。
+`data/app.db` 里的表：`books`、`lessons`、`lesson_chars`（`level` 为 `write` 会写或 `recognize` 认读）、`chars`、`learners`、`char_status`、`study_log`、`task_runs`、`wrong_book`、`meta`。
 
 - **这是用户的真实数据**，里面有孩子的学习记录。改表结构前先备份到系统临时目录；测试时新建一个临时孩子档案，测完删除，不要动用户自己的档案。
 - 表结构在 `Data/AppDb.cs` 里。新增列用 `AddColumnIfMissing`，让旧数据库启动时自动补列。
-- `study_log` 的开始时间存 UTC（ISO 8601），显示时在前端转成本地时间（`frontend/src/time.ts`）。
+- `study_log` 的开始时间存 UTC（ISO 8601），显示时在前端转成本地时间（`frontend/src/time.ts`）。`task_runs` 同理，且用 `(learner_id, session_key)` 唯一约束保证上报幂等（`session_key` = 任务开始时间），`detail` 列存逐字明细 JSON。
 - `char_status.status` 的值是 `learned`（会读）或 `new`，接口字段叫 `known`；`char_status.can_write` 为 1 表示会写，接口字段叫 `written`。两项互不联动。界面上说“会读 / 已会读”“会写 / 已会写”，不要写“认识 / 已认识”。
 
 ## 生字表
 
 - 教材必须是 2024 年修订版统编版语文，不要用旧版的生字表。
 - `data/characters.json` 只是导入文件，程序只读数据库。数据库里没有课本数据时，第一次启动会自动导入；之后再改这个文件，必须调用 `POST /api/textbook/import`（或让用户在设置页点“重新导入生字表”），重启服务不会生效。
-- 重新导入只更新册、单元、课文和每课的生字；家长在页面上改过的拼音、词语、例句会保留，文件里的词语只补到还没有词语的字上。
+- 重新导入只更新册、单元、课文和每课的生字；家长在页面上改过的拼音、词语、例句会保留。文件里的词语、例句只补到还没有内容（字段为 `[]`）的字上（`AddLessonChars` 里两条 `UPDATE ... WHERE ... = '[]'`），因此下册新补写的例句能入库、不覆盖家长改过的。
 - 多音字按课本读音写在 `pinyin` 里（如 地 dì、了 le、长 cháng、只 zhī、数 shǔ、得 děi）。词语必须按课本读音选用，每个词语里都要有这个字。
-- 目前 `verified` 为 `false`，表示还没有对照纸质课本核对；下册认读字比来源标注的多 3 个，原因未查明；例句只写了上册。这些不要在代码或文档里写成已经完成。
+- 目前 `verified` 为 `false`，表示还没有对照纸质课本核对；下册认读字比来源标注的多 3 个，原因未查明。上下册例句都已写好（每字 2 句，共 690 字），但 `verified` 仍为 `false`，不要写成已对照课本核对。
 
 ## 界面约定
 
 - 学字页一次只显示一张字卡，不放生字列表；生字列表在字库页。
-- 字库页 (`CharLibraryView.vue`) 的范围是多选：字段 `scopeIds` 是字符串数组，复选框里“整册”(`all`) 与其他范围互斥；`scope.ts` 的 `scopeCharsMulti()` 合并多个范围的字并去重（会写优先），空选集返回空列表。从学字页带过来的 `?scope=` 单值作为初始选中项；换课本时重置为整册。点字回学字页时按 `lessonOf()` 定位到所在课文（学字页的范围仍是单选）。
+- 字库页 (`CharLibraryView.vue`) 与任务配置页 (`TaskSetupView.vue`) 共用范围选择器 `components/ScopePicker.vue`：单列竖排树形，整册 / 单元（浅底+“单元”标，可折叠）/ 课文（缩进+左侧竖线），顶部搜索框按名称过滤（单元名命中带出全部课文，课文名命中带出所属单元，无结果显示提示）。选中态统一规范成“整册 `all` 或课文 id 集合”（`scope.ts` 的 `normalizeScopes()` 把 `unit:N` 展开），所以勾单元=加入其全部课文、取消一课=单元半选（`indeterminate`）且该课真被排除、整册与其他互斥。`scopeTree()` 提供层级数据、`scopeTitleOf()` 提供标题（正好一个单元时显示单元名）。`scopeCharsMulti()` 照旧合并去重（会写优先），空选集返回空列表。学字页下拉仍是扁平单选 `scopeOptions()`，不受影响；从学字页带过来的 `?scope=` 单值作为字库初始选中项；换课本时重置为整册。点字回学字页时按 `lessonOf()` 定位到所在课文。
 - 字库筛选是三个独立开关：会读（全部/会/不会）、会写（全部/会/不会）、只看错题本，三者同时生效。用 `CharEntry.known` / `written` 和 `store.wrongChars` 判断，不要改成原来的一维单选按钮。
 - 掌握状态的视觉约定（全站统一，细节见 `DESIGN_SYSTEM.md`）：`written`（会写）=**绿** `--green`、`known`（会读）=**蓝** `--read`（#2b6cb0）。状态只用标记点/按钮/徽章表示，**汉字本身一律默认文字色，不要染色**。状态点放在字格卡片上方外侧（`top: -5px`），会写绿点在右、会读蓝点在左并排，避免遮挡拼音。字库字格 `CharGrid.vue`、任务选字格 `TaskSetupView.vue`、字卡标记按钮 `CharCard.vue` 三处必须一致。任务页“选入任务”的状态用绿色边框 + 浅绿底 + 左上角 ✓，**不要用红色**，用户觉得红色像报错。图例和提示文案同步写“绿点会写、蓝点会读”。
-- 限时学习任务：`/task` 配置 → `/task/run` 运行 → `/task/result` 结果，三个页面 + `taskSession.ts`。任务结果按用户要求**不入库**，只存在 localStorage `jett.task` 里（刷新可恢复、可“再来一轮”），但任务里每张字卡仍走 `storeActions.recordStudy()` 写 `study_log`，所以学习记录页能看到。运行页的倒计时和每字停留都只累计前台可见时间（`visibilityState === 'visible'`），切后台暂停；满 3 秒记一次学习、每 15 秒补记，和学字页一致。配置页的自定义分钟数用 `type=number` + `v-model`，Vue 会把值转成 number，`effectiveMinutes` 里必须先 `String(...)` 再 trim，否则输入数字时 `.trim()` 会抛错整页崩溃。
+- 限时学习任务：`/task` 配置 → `/task/run` 运行 → `/task/result` 结果，三个页面 + `taskSession.ts`。会话本身存 localStorage `jett.task`（刷新可恢复、可“再来一轮”）；结束时把执行情况上报 `task_runs` 存档，家长在“记录”页的“任务记录”标签里看汇总与逐字明细。任务里每张字卡仍走 `storeActions.recordStudy()` 写 `study_log`，与任务档案互不替代。`taskSession.start(chars, seconds, learnerId, shuffled)` 绑定孩子避免中途切换记错人；`finish(reason)` 的 reason 为 `completed`（到时间）或 `stopped`（手动结束），结果页据此上报 status。结果页用 `startedAt` 做 sessionKey 幂等上报，重复进入不多记。手动结束弹二次确认（`confirmExit`）。配置页记住时长/筛选/打乱偏好到 `jett.task.setup`（范围不持久化，换册失效），有随机抽 10/20、打乱顺序、时长与字数匹配提示；筛选变化重新全选时给提示。运行页当前字加载后预读下一个字。运行页的倒计时和每字停留只累计前台可见时间（`visibilityState === 'visible'`），切后台暂停；满 3 秒记一次学习、每 15 秒补记。配置页的自定义分钟数用 `type=number` + `v-model`，Vue 会把值转成 number，`effectiveMinutes` 里必须先 `String(...)` 再 trim，否则输入数字时 `.trim()` 会抛错整页崩溃。
+- 学习记录页 `HistoryView.vue`：顶部“学习记录 / 任务记录”标签切换，任务记录用 `components/TaskHistoryPanel.vue`（累计次数/时长/平均完成度 + 任务列表 + 展开逐字明细）。学习记录支持按字搜索、7/30/全部天数过滤、同一天同一个字合并（累加时长与次数），并显示“连续学习天数”和会写绿点/会读蓝点（字本身不染色）。
 - 任务三页的内容卡片不要贴边：`TaskSetupView.vue` 的两张 `.block` 卡片和 `TaskResultView.vue` 的 `.detail-card` 都带内边距（桌面 `18px 20px`，639px 以下 `14px`），卡片里的标题、筛选项、字格、逐字条不能紧贴卡片边框。`TaskRunView.vue` 顶部 `.run-bar` 有 4px 横向留白；字卡本身已有内边距，不动。这三个是长内容页，允许纵向滚动，只要无横向溢出即可（和满屏不滚动的学字页不同）。
 - 学字页整页高度等于屏幕高度（`App.vue` 的 `.is-fit`），字卡高度也设为 100%，不要出现滚动条。字卡内部上下分布：顶部是拼音/出处，中间是一行 `1fr` 空白，底部是笔顺按钮、标记、词语、例句、翻页行。田字格按 `min(320px, 30dvh)`（手机 `min(240px, 30dvh)`）取上限，不再随剩余高度撑大。改了字卡布局后，至少在 1920×1080、1280×720、1366×657、1280×600、768×1024、390×844、360×740 下检查没有纵向和横向滚动条，且底部内容贴住字卡下缘。
 - `CharCard.vue` 的笔顺图绝对定位在田字格里。hanzi-writer 每次绘制都会追加一张新图，所以 `mount()` 前必须先清空格子，否则改变窗口大小后字会溢出田字格。改动后要多次改变窗口大小，确认田字格始终是正方形。
@@ -103,6 +108,7 @@ wwwroot/                        前端构建产物，不要手改
 - 手机菜单里还有“编辑这个字”和“隐藏/显示翻页”。字卡标题行的“编辑”按钮在 639px 以下隐藏，编辑统一从菜单进入。翻页显隐存在 localStorage 的 `jett.pagerVisible`（默认显示）；隐藏的只是按钮，滑动和键盘切换仍然有效，随机学习的“重新打乱”按钮仍在菜单里。
 - 字卡数据预读：`StudyView.vue` 在当前字加载完后，用 `requestIdleCallback` 预读当前学习序列里的上一个和下一个字。`store.ts` 里按 `learnerId:char` 缓存字详情（最近使用，上限 60 个），`strokeCache.ts` 缓存笔顺 JSON，`CharCard.vue` 和 `QuizStroke.vue` 共用。翻页命中缓存直接显示，不进入加载态；预读失败静默忽略。
 - 缓存一致性：切换孩子或重新导入教材要清空缓存（`loadLearnerData()` / `clearStrokeCache()`）；会读、会写、错题本、学习次数和编辑保存后要同步更新对应字的缓存（`updateCachedDetail()` / `patchChar()`）。改缓存逻辑后要验证翻走再翻回显示的是最新状态。
+- 错题本打印：`WrongBookView.vue` 头部有“打印练习纸”按钮进 `/wrongbook/print`（`WrongPrintView.vue`），只读当前孩子的错题、按最早所在课文分组。练字纸每字一行：拼音 + 田字格描红格（浅灰楷体范字 `.is-faint`）+ 3 个临摹空格（可切 2/3/4）+ 2 条填写线；田字格是 CSS 画的赭红实线外框 + 淡红十字中线。屏幕上是白纸预览，打印用 `@media print` 隐藏 `.no-print`（工具栏）和 `App.vue` 的 `.app-bar`，A4 `14mm` 页边距、按行 `break-inside: avoid`。田字格描红不依赖 hanzi-writer，是静态范字，别混用笔顺动画的逻辑。
 
 ## 验证改动
 
@@ -118,4 +124,4 @@ wwwroot/                        前端构建产物，不要手改
 
 ## 还没做的
 
-对照纸质课本核对生字表、下册例句、错题本打印、Windows 防火墙规则（其他设备能否通过局域网访问还没有验证）。
+对照纸质课本核对生字表、Windows 防火墙规则（其他设备能否通过局域网访问还没有验证）。

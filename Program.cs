@@ -303,6 +303,100 @@ app.MapGet("/api/learners/{learnerId}/study-logs", (long learnerId, AppDb db) =>
     return Results.Ok(logs);
 });
 
+// 保存一次任务执行情况：同一个孩子、同一个开始时间只有一条，重复上报只更新，保证幂等。
+// 这是任务自己的执行档案，和 study_log（逐字学习记录）分开存。
+app.MapPut("/api/learners/{learnerId}/task-runs", (long learnerId, TaskRunRequest request, AppDb db) =>
+{
+    const int MaxSeconds = 4 * 60 * 60;
+    if (string.IsNullOrWhiteSpace(request.SessionKey))
+    {
+        return Results.BadRequest(new { message = "缺少任务标识" });
+    }
+    if (!DateTimeOffset.TryParse(request.StartedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var startedAt))
+    {
+        return Results.BadRequest(new { message = "任务开始时间不正确" });
+    }
+    if (!DateTimeOffset.TryParse(request.FinishedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out var finishedAt))
+    {
+        return Results.BadRequest(new { message = "任务结束时间不正确" });
+    }
+    if (request.Detail is null)
+    {
+        return Results.BadRequest(new { message = "缺少逐字明细" });
+    }
+
+    var started = startedAt.UtcDateTime.ToString("o");
+    var finished = finishedAt.UtcDateTime.ToString("o");
+    var target = Math.Clamp(request.TargetSeconds, 0, MaxSeconds);
+    var elapsed = Math.Clamp(request.ElapsedSeconds, 0, MaxSeconds);
+    var completion = Math.Clamp(request.Completion, 0, 100);
+    var status = request.Status == "stopped" ? "stopped" : "completed";
+    var detail = JsonSerializer.Serialize(request.Detail.Select(item =>
+        new TaskRunChar(item.Char, item.Level, Math.Clamp(item.Seconds, 0, MaxSeconds), Math.Max(0, item.StudyCount))));
+
+    using var connection = db.Open();
+    using var command = connection.CreateCommand();
+    command.CommandText = """
+        INSERT INTO task_runs
+            (learner_id, session_key, started_at, finished_at, target_seconds, elapsed_seconds,
+             char_count, studied_count, counted_count, completion, status, detail)
+        VALUES
+            ($learnerId, $key, $started, $finished, $target, $elapsed,
+             $charCount, $studiedCount, $countedCount, $completion, $status, $detail)
+        ON CONFLICT (learner_id, session_key) DO UPDATE SET
+            finished_at = excluded.finished_at,
+            target_seconds = excluded.target_seconds,
+            elapsed_seconds = excluded.elapsed_seconds,
+            char_count = excluded.char_count,
+            studied_count = excluded.studied_count,
+            counted_count = excluded.counted_count,
+            completion = excluded.completion,
+            status = excluded.status,
+            detail = excluded.detail
+        """;
+    command.Parameters.AddWithValue("$learnerId", learnerId);
+    command.Parameters.AddWithValue("$key", request.SessionKey);
+    command.Parameters.AddWithValue("$started", started);
+    command.Parameters.AddWithValue("$finished", finished);
+    command.Parameters.AddWithValue("$target", target);
+    command.Parameters.AddWithValue("$elapsed", elapsed);
+    command.Parameters.AddWithValue("$charCount", Math.Max(0, request.CharCount));
+    command.Parameters.AddWithValue("$studiedCount", Math.Max(0, request.StudiedCount));
+    command.Parameters.AddWithValue("$countedCount", Math.Max(0, request.CountedCount));
+    command.Parameters.AddWithValue("$completion", completion);
+    command.Parameters.AddWithValue("$status", status);
+    command.Parameters.AddWithValue("$detail", detail);
+    command.ExecuteNonQuery();
+
+    return Results.Ok(new { ok = true, sessionKey = request.SessionKey });
+});
+
+// 某个孩子最近的任务执行情况，新的在前
+app.MapGet("/api/learners/{learnerId}/task-runs", (long learnerId, AppDb db) =>
+{
+    using var connection = db.Open();
+    using var command = connection.CreateCommand();
+    command.CommandText = """
+        SELECT id, session_key, started_at, finished_at, target_seconds, elapsed_seconds,
+               char_count, studied_count, counted_count, completion, status, detail
+        FROM task_runs WHERE learner_id = $learnerId
+        ORDER BY started_at DESC, id DESC
+        LIMIT 100
+        """;
+    command.Parameters.AddWithValue("$learnerId", learnerId);
+    using var reader = command.ExecuteReader();
+    var runs = new List<TaskRun>();
+    while (reader.Read())
+    {
+        var detail = JsonSerializer.Deserialize<TaskRunChar[]>(reader.GetString(11)) ?? [];
+        runs.Add(new TaskRun(
+            reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
+            reader.GetInt32(4), reader.GetInt32(5), reader.GetInt32(6), reader.GetInt32(7),
+            reader.GetInt32(8), reader.GetInt32(9), reader.GetString(10), detail));
+    }
+    return Results.Ok(runs);
+});
+
 app.MapPost("/api/learners/{learnerId}/answers", (long learnerId, AnswerRequest request, AppDb db) =>
 {
     if (request.Char.Length != 1)
@@ -630,6 +724,15 @@ record CharDetail(string Char, string? Pinyin, string[] Sentences, bool Known, b
 record StudyRequest(string? Char, string? StartedAt, int Seconds);
 record StudyResult(string Char, int StudyCount, string LastStudiedAt);
 record StudyLog(string Char, string StudiedAt, int Seconds);
+record TaskRunChar(string Char, string Level, int Seconds, int StudyCount);
+record TaskRunRequest(
+    string SessionKey, string StartedAt, string FinishedAt,
+    int TargetSeconds, int ElapsedSeconds, int CharCount, int StudiedCount, int CountedCount,
+    int Completion, string Status, TaskRunChar[]? Detail);
+record TaskRun(
+    long Id, string SessionKey, string StartedAt, string FinishedAt,
+    int TargetSeconds, int ElapsedSeconds, int CharCount, int StudiedCount, int CountedCount,
+    int Completion, string Status, TaskRunChar[] Detail);
 record AnswerRequest(string Char, bool Correct);
 record AnswerResult(string Char, bool InWrongBook, int CorrectStreak);
 record WrongLesson(string BookTitle, string LessonTitle);

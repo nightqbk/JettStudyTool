@@ -6,6 +6,8 @@ import type {
   CharDetail,
   Learner,
   StudyLog,
+  TaskRunInput,
+  TaskRunRecord,
   TextbookStats,
   WrongEntry,
 } from './types'
@@ -93,6 +95,19 @@ export function recordStudy(
 /** 某个孩子最近的学习记录，新的在前。 */
 export function fetchStudyLogs(learnerId: number): Promise<StudyLog[]> {
   return request<StudyLog[]>(`/api/learners/${learnerId}/study-logs`)
+}
+
+/** 上报一次任务执行情况；sessionKey 用开始时间，重复上报只更新不会多记。 */
+export function saveTaskRun(learnerId: number, run: TaskRunInput): Promise<{ ok: boolean; sessionKey: string }> {
+  return request(`/api/learners/${learnerId}/task-runs`, {
+    method: 'PUT',
+    body: JSON.stringify(run),
+  })
+}
+
+/** 某个孩子最近的任务执行记录，新的在前。 */
+export function fetchTaskRuns(learnerId: number): Promise<TaskRunRecord[]> {
+  return request<TaskRunRecord[]>(`/api/learners/${learnerId}/task-runs`)
 }
 
 export function fetchWrongBook(learnerId: number): Promise<WrongEntry[]> {
