@@ -6,12 +6,12 @@ import CharGrid from '../components/CharGrid.vue'
 import { ALL_SCOPE, scopeChars, scopeOptions } from '../scope'
 import { store } from '../store'
 
-type Filter = 'all' | 'todo' | 'learned' | 'wrong'
+type Filter = 'all' | 'todo' | 'known' | 'wrong'
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: 'all', label: '全部' },
-  { value: 'todo', label: '还没学会' },
-  { value: 'learned', label: '已学会' },
+  { value: 'todo', label: '还不认识' },
+  { value: 'known', label: '已认识' },
   { value: 'wrong', label: '错题本' },
 ]
 
@@ -23,13 +23,13 @@ const filter = ref<Filter>('all')
 const options = computed(() => (store.book ? scopeOptions(store.book) : []))
 const scope = computed(() => (options.value.some((item) => item.value === scopeId.value) ? scopeId.value : ALL_SCOPE))
 const chars = computed(() => (store.book ? scopeChars(store.book, scope.value) : []))
-const learnedCount = computed(() => chars.value.filter((item) => item.status === 'learned').length)
+const knownCount = computed(() => chars.value.filter((item) => item.known).length)
 const shown = computed(() => {
   switch (filter.value) {
     case 'todo':
-      return chars.value.filter((item) => item.status !== 'learned')
-    case 'learned':
-      return chars.value.filter((item) => item.status === 'learned')
+      return chars.value.filter((item) => !item.known)
+    case 'known':
+      return chars.value.filter((item) => item.known)
     case 'wrong':
       return chars.value.filter((item) => store.wrongChars.includes(item.char))
     default:
@@ -74,7 +74,7 @@ function open(char: string): void {
       </select>
     </label>
 
-    <div class="filters" role="group" aria-label="按掌握情况筛选">
+    <div class="filters" role="group" aria-label="按是否认识筛选">
       <button
         v-for="item in FILTERS"
         :key="item.value"
@@ -91,7 +91,7 @@ function open(char: string): void {
     <header class="library-head">
       <h2 class="library-title">{{ options.find((item) => item.value === scope)?.title ?? '全部生字' }}</h2>
       <p class="library-summary">
-        共 {{ chars.length }} 个字，已学会 {{ learnedCount }} 个
+        共 {{ chars.length }} 个字，已认识 {{ knownCount }} 个
         <span class="legend"><i class="legend-dot is-write"></i>会写<i class="legend-dot is-recognize"></i>认读</span>
       </p>
     </header>
@@ -99,7 +99,7 @@ function open(char: string): void {
     <div v-if="shown.length === 0" class="empty card">{{ chars.length === 0 ? '这个范围里还没有生字' : '没有符合这个条件的字' }}</div>
     <CharGrid v-else :chars="shown" :model-value="null" :wrong="store.wrongChars" wrap @update:model-value="open" />
 
-    <p class="library-hint">点一个字去学它；生字下方标着“会写”或“认读”，带“错”标记的字在错题本里。</p>
+    <p class="library-hint">点一个字去学它；生字下方标着“会写”或“认读”，带“错”标记的字在错题本里，右上角有绿点的是已经认识的字。</p>
   </div>
 </template>
 

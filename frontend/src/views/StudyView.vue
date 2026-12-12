@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BookPicker from '../components/BookPicker.vue'
 import CharCard from '../components/CharCard.vue'
-import { ALL_SCOPE, lessonOf, scopeChars, scopeOptions, shuffle } from '../scope'
+import { ALL_SCOPE, lessonOf, placesOf, scopeChars, scopeOptions, shuffle } from '../scope'
 import { currentLearner, store, storeActions } from '../store'
 import type { CharDetail, CharEntry } from '../types'
 
@@ -26,7 +26,7 @@ const options = computed(() => (store.book ? scopeOptions(store.book) : []))
 // 换了一册课本后，原来选的范围在新课本里可能不存在，这时回到“全部生字”
 const scope = computed(() => (options.value.some((item) => item.value === scopeId.value) ? scopeId.value : ALL_SCOPE))
 const currentOption = computed(() => options.value.find((item) => item.value === scope.value) ?? null)
-const learnedCount = computed(() => (store.books.find((book) => book.id === store.bookId)?.learnedCount ?? 0))
+const knownCount = computed(() => (store.books.find((book) => book.id === store.bookId)?.knownCount ?? 0))
 
 // 当前范围内的生字；随机学习时顺序被打乱，每个字仍然只出现一次
 const sequence = computed<readonly CharEntry[]>(() => {
@@ -42,6 +42,13 @@ const writeCount = computed(() => sequence.value.filter((item) => item.level ===
 // 同一个字可能在一课里只要认识、在另一课里要求会写，按整册汇总的结果（会写优先）来显示
 const currentLevel = computed(() => store.book?.allChars.find((item) => item.char === selected.value)?.level ?? 'recognize')
 
+// 这个字在现在这一册里的出处；出现在好几课里时只写第一课
+const where = computed(() => {
+  const places = store.book && selected.value ? placesOf(store.book, selected.value) : []
+  if (places.length === 0) return ''
+  return places.length === 1 ? places[0] : `${places[0]} 等 ${places.length} 课`
+})
+
 watch(
   () => store.bookId,
   () => {
@@ -49,12 +56,12 @@ watch(
   },
 )
 
-// 进入页面或换了范围后，默认选中一个字：顺序学习选第一个还没学会的，随机学习选打乱后的第一个
+// 进入页面或换了范围后，默认选中一个字：顺序学习选第一个还不认识的，随机学习选打乱后的第一个
 watch(
   sequence,
   (list) => {
     if (selected.value && list.some((item) => item.char === selected.value)) return
-    selected.value = (random.value ? list[0] : list.find((item) => item.status !== 'learned'))?.char ?? null
+    selected.value = (random.value ? list[0] : list.find((item) => !item.known))?.char ?? null
   },
   { immediate: true },
 )
@@ -136,54 +143,151 @@ function onKeydown(event: KeyboardEvent): void {
 
 /** 字卡停留满这么久，就算学习过一次 */
 const STUDY_DELAY_MS = 3000
-let studyTimer: number | undefined
-/** 每显示一张新的字卡就加一，用来丢弃已经过期的计时器 */
-let viewToken = 0
-/** 已经记过学习次数的那张字卡 */
-let countedView = -1
+/** 记下学习之后，每隔这么久把这次已经停留的时长补记到服务器 */
+const STUDY_SYNC_MS = 15000
+/** 提交失败后隔多久再试 */
+const STUDY_RETRY_MS = 5000
 
-function resumeStudy(): void {
+/** 正在看的一张字卡：从什么时候开始看，到现在看了多久，记到服务器没有 */
+interface StudySession {
+  learnerId: number
+  char: string
+  /** 这张字卡开始显示的时刻（ISO 格式），也是这次学习在服务器里的编号 */
+  startedAt: string
+  /** 到 visibleUntil 为止，这张字卡一共显示了多少毫秒 */
+  visibleMs: number
+  /** 从什么时刻起继续累计显示时间；切到后台时为 null */
+  visibleSince: number | null
+  /** 这次学习是否已经记到服务器 */
+  saved: boolean
+  /** 服务器里记下的时长（秒） */
+  savedSeconds: number
+}
+
+let studyTimer: number | undefined
+let session: StudySession | null = null
+
+function scheduleStudy(delay: number): void {
   window.clearTimeout(studyTimer)
-  const char = detail.value?.char
-  const learnerId = store.learnerId
-  // 切到别的应用或标签页时不计时
-  if (!char || learnerId === null || document.visibilityState === 'hidden' || countedView === viewToken) return
-  const token = viewToken
-  studyTimer = window.setTimeout(async () => {
-    countedView = token
-    try {
-      const result = await storeActions.recordStudy(learnerId, char)
-      if (viewToken === token && detail.value?.char === char) {
-        detail.value = { ...detail.value!, studyCount: result.studyCount }
-      }
-    } catch {
-      // 记录失败不影响学习，下次停留满 3 秒时会再记
+  studyTimer = window.setTimeout(syncStudy, Math.max(200, delay))
+}
+
+/** 把到目前为止显示时间累加进 visibleMs；resume 为 true 时接着计时，为 false 时暂停。 */
+function accumulate(current: StudySession, resume: boolean): void {
+  if (current.visibleSince !== null) {
+    current.visibleMs += Date.now() - current.visibleSince
+  }
+  current.visibleSince = resume ? Date.now() : null
+}
+
+/** 把这次学习记到服务器，或者补记这次学习的时长。 */
+async function saveStudy(current: StudySession, seconds: number, keepalive = false): Promise<void> {
+  const first = !current.saved
+  const previous = current.savedSeconds
+  current.saved = true
+  current.savedSeconds = seconds
+  try {
+    const result = await storeActions.recordStudy(current.learnerId, current.char, current.startedAt, seconds, keepalive)
+    // 字卡还在屏幕上时，用服务器返回的次数和上次学习时间更新字卡
+    if (session === current && detail.value?.char === current.char) {
+      detail.value = { ...detail.value, studyCount: result.studyCount, lastStudiedAt: result.lastStudiedAt }
     }
-  }, STUDY_DELAY_MS)
+  } catch {
+    // 记录失败不影响学习：回到原来的状态，稍后再试
+    current.saved = !first && previous > 0
+    current.savedSeconds = previous
+    if (session === current) scheduleStudy(STUDY_RETRY_MS)
+  }
+}
+
+/** 定时检查：停留满 3 秒就记一次学习，之后定时补记时长。切到后台时不检查。 */
+function syncStudy(): void {
+  const current = session
+  if (!current || current.visibleSince === null || document.visibilityState === 'hidden') return
+  accumulate(current, true)
+  const seconds = Math.floor(current.visibleMs / 1000)
+  if (!current.saved) {
+    if (seconds >= Math.ceil(STUDY_DELAY_MS / 1000)) void saveStudy(current, seconds)
+    scheduleStudy(STUDY_DELAY_MS - current.visibleMs)
+    return
+  }
+  if (seconds >= current.savedSeconds + STUDY_SYNC_MS / 1000) void saveStudy(current, seconds)
+  scheduleStudy((current.savedSeconds + STUDY_SYNC_MS / 1000) * 1000 - current.visibleMs)
+}
+
+/** 离开一张字卡或页面时，把还没记的时长补上。 */
+function leaveStudy(keepalive = false): void {
+  const current = session
+  session = null
+  window.clearTimeout(studyTimer)
+  if (!current || current.visibleSince === null) return
+  accumulate(current, false)
+  const seconds = Math.floor(current.visibleMs / 1000)
+  // 还没记过的不算学习过（停留不满 3 秒）
+  if (current.saved && seconds > current.savedSeconds) void saveStudy(current, seconds, keepalive)
+}
+
+/** 显示一张新的字卡时开始计时。 */
+function startStudy(char: string): void {
+  const learnerId = store.learnerId
+  if (learnerId === null || document.visibilityState === 'hidden') return
+  session = {
+    learnerId,
+    char,
+    startedAt: new Date().toISOString(),
+    visibleMs: 0,
+    visibleSince: Date.now(),
+    saved: false,
+    savedSeconds: 0,
+  }
+  scheduleStudy(STUDY_DELAY_MS)
+}
+
+// 切到别的应用或标签页时暂停计时，回来后接着计；暂停期间不算学习
+function onVisibilityChange(): void {
+  if (document.visibilityState === 'hidden') {
+    const current = session
+    if (current) {
+      accumulate(current, false)
+      if (current.saved && Math.floor(current.visibleMs / 1000) > current.savedSeconds) {
+        void saveStudy(current, Math.floor(current.visibleMs / 1000))
+      }
+    }
+    window.clearTimeout(studyTimer)
+  } else if (session) {
+    accumulate(session, true)
+    syncStudy()
+  } else if (detail.value?.char) {
+    // 页面是在后台打开的：第一次看到字卡时才开始计时
+    startStudy(detail.value.char)
+  }
 }
 
 watch(
   () => detail.value?.char,
-  () => {
-    viewToken++
-    resumeStudy()
+  (char) => {
+    leaveStudy()
+    if (char) startStudy(char)
   },
 )
-
-function onVisibilityChange(): void {
-  resumeStudy()
-}
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('pagehide', onPageHide)
 })
 
 onBeforeUnmount(() => {
-  window.clearTimeout(studyTimer)
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('pagehide', onPageHide)
+  leaveStudy(true)
 })
+
+// 关闭或刷新页面时，用不随页面取消的请求把时长补上
+function onPageHide(): void {
+  leaveStudy(true)
+}
 </script>
 
 <template>
@@ -212,7 +316,7 @@ onBeforeUnmount(() => {
         <button type="button" class="mode-btn" :class="{ 'is-active': random }" @click="random = true">随机学习</button>
       </div>
       <button v-if="random" type="button" class="btn reshuffle-btn" @click="reshuffle">重新打乱</button>
-      <span class="books-progress">{{ currentLearner?.name }}已学会 {{ learnedCount }} 个字</span>
+      <span class="books-progress">{{ currentLearner?.name }}已认识 {{ knownCount }} 个字</span>
     </div>
 
     <div class="chars-head">
@@ -235,6 +339,7 @@ onBeforeUnmount(() => {
         :position="index + 1"
         :total="sequence.length"
         :random="random"
+        :where="where"
         @updated="onUpdated"
         @step="step"
         @reshuffle="reshuffle"

@@ -9,9 +9,9 @@ import {
   recordAnswer,
   recordStudy as recordStudyRequest,
   removeWrong,
-  setCharStatus,
+  setCharKnown,
 } from './api'
-import type { AnswerResult, BookDetail, BookSummary, CharDetail, CharStatus, Learner } from './types'
+import type { AnswerResult, BookDetail, BookSummary, CharDetail, Learner } from './types'
 
 const LEARNER_KEY = 'jett.learnerId'
 const BOOK_KEY = 'jett.bookId'
@@ -109,8 +109,9 @@ async function loadDetail(char: string): Promise<CharDetail> {
   return fetchChar(state.learnerId, char)
 }
 
-async function setStatus(learnerId: number, char: string, status: CharStatus): Promise<void> {
-  await setCharStatus(learnerId, char, status)
+/** 标记“认识”或取消，并刷新课本里各个字的认识标记和已认识的字数。 */
+async function setKnown(learnerId: number, char: string, known: boolean): Promise<void> {
+  await setCharKnown(learnerId, char, known)
   await reloadBook()
 }
 
@@ -131,8 +132,21 @@ async function answer(learnerId: number, char: string, correct: boolean): Promis
   return syncWrong(await recordAnswer(learnerId, char, correct))
 }
 
-async function recordStudy(learnerId: number, char: string): Promise<{ char: string; studyCount: number }> {
-  return recordStudyRequest(learnerId, char)
+export interface StudyResult {
+  char: string
+  studyCount: number
+  lastStudiedAt: string
+}
+
+/** 记一次学习（或补记这次学习的时长），返回这个字的学习次数。 */
+async function recordStudy(
+  learnerId: number,
+  char: string,
+  startedAt: string,
+  seconds: number,
+  keepalive = false,
+): Promise<StudyResult> {
+  return recordStudyRequest(learnerId, char, startedAt, seconds, keepalive)
 }
 
 /** 用字卡上发生的改动刷新课本里这个字对应的条目。 */
@@ -142,7 +156,7 @@ function patchChar(detail: CharDetail): void {
     const entry = entries.find((item) => item.char === detail.char)
     if (entry) {
       entry.pinyin = detail.pinyin
-      entry.status = detail.status
+      entry.known = detail.known
     }
   }
   patch(state.book.allChars)
@@ -156,7 +170,7 @@ export const storeActions = {
   selectBook,
   reloadBook,
   loadDetail,
-  setStatus,
+  setKnown,
   patchChar,
   setWrong,
   answer,

@@ -1,8 +1,6 @@
 /** recognize：只要认识（识字表）；write：要求会写（写字表） */
 export type CharLevel = 'recognize' | 'write'
 
-export type CharStatus = 'new' | 'learning' | 'learned'
-
 /** 测验题型：听音选字、看字选拼音、按笔顺描红 */
 export type QuizType = 'listen' | 'pinyin' | 'stroke'
 
@@ -11,7 +9,8 @@ export interface CharEntry {
   level: CharLevel
   /** 家长手工校正过的拼音，未校正时为 null */
   pinyin: string | null
-  status: CharStatus
+  /** 孩子是否已经认识这个字（字卡上点“认识”标记） */
+  known: boolean
 }
 
 export interface Lesson {
@@ -30,7 +29,8 @@ export interface BookSummary {
   title: string
   charCount: number
   writeCount: number
-  learnedCount: number
+  /** 这一册里孩子已经认识的字数 */
+  knownCount: number
 }
 
 export interface BookDetail {
@@ -47,13 +47,23 @@ export interface CharDetail {
   sentences: string[]
   /** 含这个字的词语 */
   words: string[]
-  status: CharStatus
+  /** 孩子是否已经认识这个字 */
+  known: boolean
   /** 是否在当前孩子的错题本里 */
   inWrongBook: boolean
   /** 连续答对的次数，答满 3 次自动移出错题本 */
   correctStreak: number
   /** 在字卡上学习过几次（每次停留满 3 秒记一次） */
   studyCount: number
+  /** 最近一次学习的开始时间（ISO 格式），还没学过时为 null */
+  lastStudiedAt: string | null
+}
+
+/** 一条学习记录：什么时候开始看这个字，看了多久 */
+export interface StudyLog {
+  char: string
+  studiedAt: string
+  seconds: number
 }
 
 export interface WrongLesson {
@@ -69,7 +79,6 @@ export interface WrongEntry {
   correctStreak: number
   /** 最近一次答错或手动加入的时间 */
   lastWrongAt: string
-  status: CharStatus
   level: CharLevel
   /** 这个字出现在哪些课里 */
   lessons: WrongLesson[]

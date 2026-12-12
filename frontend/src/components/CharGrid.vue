@@ -14,10 +14,10 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
       :key="item.char"
       type="button"
       class="char-chip"
-      :class="[`is-${item.status}`, `is-${item.level}`, { 'is-active': item.char === modelValue, 'is-wrong': wrong.includes(item.char) }]"
+      :class="[{ 'is-known': item.known, 'is-active': item.char === modelValue, 'is-wrong': wrong.includes(item.char) }, `is-${item.level}`]"
       role="option"
       :aria-selected="item.char === modelValue"
-      :aria-label="`${item.char}，${item.level === 'write' ? '要求会写' : '只要认识'}${wrong.includes(item.char) ? '，在错题本里' : ''}`"
+      :aria-label="`${item.char}，${item.level === 'write' ? '要求会写' : '只要认识'}${item.known ? '，已认识' : ''}${wrong.includes(item.char) ? '，在错题本里' : ''}`"
       @click="emit('update:modelValue', item.char)"
     >
       <span v-if="wrong.includes(item.char)" class="char-chip-wrong" aria-hidden="true">错</span>
@@ -81,8 +81,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
   line-height: 1.15;
 }
 
-.char-chip.is-learning .char-chip-char,
-.char-chip.is-learned .char-chip-char {
+.char-chip.is-known .char-chip-char {
   color: var(--accent);
 }
 
@@ -128,8 +127,8 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
   color: var(--green);
 }
 
-.char-chip.is-learning::after,
-.char-chip.is-learned::after {
+/* 已经认识的字：右上角一个绿点 */
+.char-chip.is-known::after {
   content: '';
   position: absolute;
   right: 6px;
@@ -137,13 +136,6 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
   width: 8px;
   height: 8px;
   border-radius: 50%;
-}
-
-.char-chip.is-learning::after {
-  background: var(--amber);
-}
-
-.char-chip.is-learned::after {
   background: var(--green);
 }
 

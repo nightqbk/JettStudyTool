@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import HanziWriter from 'hanzi-writer'
-import { setCharStatus } from '../api'
 import { autoPinyin, wordPinyin } from '../pinyin'
 import { REQUIRED_STREAK } from '../quiz'
 import { speak } from '../speech'
 import { store, storeActions } from '../store'
-import type { CharDetail, CharLevel, CharStatus } from '../types'
+import { formatDayTime } from '../time'
+import type { CharDetail, CharLevel } from '../types'
 import CharEditor from './CharEditor.vue'
 
 const props = defineProps<{
@@ -16,6 +16,8 @@ const props = defineProps<{
   total: number
   /** 随机学习时，最后一个字的“下一个”变成“再来一轮” */
   random: boolean
+  /** 这个字在哪一单元的哪一课，例如“第一单元 识字 · 识字1 天地人” */
+  where: string
 }>()
 const emit = defineEmits<{
   (e: 'updated', value: CharDetail): void
@@ -24,12 +26,6 @@ const emit = defineEmits<{
   /** 编辑面板打开或关闭时通知外层：打开期间不能用键盘切换生字 */
   (e: 'editing', value: boolean): void
 }>()
-
-const STATUSES: Array<{ value: CharStatus; label: string }> = [
-  { value: 'new', label: '还没学' },
-  { value: 'learning', label: '学习中' },
-  { value: 'learned', label: '已学会' },
-]
 
 const target = ref<HTMLDivElement | null>(null)
 const missing = ref(false)
@@ -47,6 +43,9 @@ let observer: ResizeObserver | null = null
 const pinyin = computed(() => props.detail.pinyin ?? autoPinyin(props.detail.char))
 
 const studyLabel = computed(() => (props.detail.studyCount === 0 ? '第一次学' : `已学 ${props.detail.studyCount} 次`))
+
+/** 最近一次学习的时间，还没学过时为空 */
+const lastStudy = computed(() => (props.detail.lastStudiedAt ? `上次 ${formatDayTime(props.detail.lastStudiedAt)}` : ''))
 
 // 提示语盖在田字格下边，不占高度；平时不显示，字卡的高度就不会跳动
 const note = computed(() => {
@@ -72,6 +71,8 @@ function boardSize(): number {
 function mount(): void {
   const element = target.value
   if (!element) return
+  // hanzi-writer 每次都会往格子里再放一张新的田字格，重新绘制前要先清掉上一张，否则会越叠越多
+  element.replaceChildren()
   const size = boardSize()
   missing.value = false
   tracing.value = false
@@ -145,13 +146,15 @@ function parts(sentence: string): string[] {
   return sentence.split(props.detail.char)
 }
 
-async function setStatus(status: CharStatus): Promise<void> {
-  if (busy.value || status === props.detail.status || store.learnerId === null) return
+/** 点“认识”：标记孩子认识这个字；已经标记过的，再点一次取消。 */
+async function toggleKnown(): Promise<void> {
+  if (busy.value || store.learnerId === null) return
   const previous = props.detail
+  const known = !previous.known
   busy.value = true
-  emit('updated', { ...previous, status })
+  emit('updated', { ...previous, known })
   try {
-    await storeActions.setStatus(store.learnerId, props.detail.char, status)
+    await storeActions.setKnown(store.learnerId, previous.char, known)
   } catch {
     emit('updated', previous)
   } finally {
@@ -205,6 +208,10 @@ onBeforeUnmount(() => {
       <span class="level-badge" :class="`is-${level}`">{{ level === 'write' ? '要求会写' : '只要认识' }}</span>
       <span class="study-count">{{ studyLabel }}</span>
       <button type="button" class="btn card-edit" @click="setEditing(true)">编辑</button>
+      <p class="where">
+        <span class="where-lesson">{{ where }}</span>
+        <span v-if="lastStudy" class="where-last">{{ lastStudy }}</span>
+      </p>
     </header>
 
     <div class="board-wrap">
@@ -225,29 +232,28 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div class="status" role="group" aria-label="掌握情况">
+    <div class="marks">
       <button
-        v-for="item in STATUSES"
-        :key="item.value"
         type="button"
-        class="status-btn"
-        :class="[`is-${item.value}`, { 'is-active': item.value === detail.status }]"
-        @click="setStatus(item.value)"
+        class="mark-btn is-known"
+        :class="{ 'is-on': detail.known }"
+        :disabled="busy"
+        :title="detail.known ? '已经标记为认识，点这里取消' : '孩子已经认识这个字了？点这里标记'"
+        @click="toggleKnown"
       >
-        {{ item.label }}
+        {{ detail.known ? '已认识' : '认识' }}
+      </button>
+      <button
+        type="button"
+        class="mark-btn is-wrong"
+        :class="{ 'is-on': detail.inWrongBook }"
+        :disabled="busy"
+        :title="detail.inWrongBook ? '连续答对 3 次会自动移出错题本，点这里可以手动移出' : '这个字有点难？点这里加入错题本'"
+        @click="toggleWrong"
+      >
+        {{ detail.inWrongBook ? `错题本 · 答对 ${detail.correctStreak} / ${REQUIRED_STREAK}` : '加入错题本' }}
       </button>
     </div>
-
-    <button
-      type="button"
-      class="wrong-btn"
-      :class="{ 'is-on': detail.inWrongBook }"
-      :disabled="busy"
-      :title="detail.inWrongBook ? '连续答对 3 次会自动移出错题本，点这里可以手动移出' : '这个字有点难？点这里加入错题本'"
-      @click="toggleWrong"
-    >
-      {{ detail.inWrongBook ? `错题本 · 答对 ${detail.correctStreak} / ${REQUIRED_STREAK}` : '加入错题本' }}
-    </button>
 
     <div class="words">
       <h3 class="section-title">词语</h3>
@@ -311,7 +317,7 @@ onBeforeUnmount(() => {
     'info info'
     'board board'
     'actions actions'
-    'status wrong'
+    'marks marks'
     'words words'
     'sentences sentences'
     'foot foot';
@@ -326,6 +332,31 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 6px 8px;
   min-width: 0;
+}
+
+/* 这个字在哪一课、上次什么时候学的：手机上单独占一行，宽屏时跟在拼音后面 */
+.where {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* 课文的名字太长放不下时用省略号，保证“上次”的时间能完整显示 */
+.where-lesson {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.where-last {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .pinyin-big {
@@ -408,17 +439,23 @@ onBeforeUnmount(() => {
   }
 }
 
+/*
+ * 笔顺图绝对定位在田字格里：它不会把田字格撑大，田字格始终是正方形，
+ * 格子变小时（比如屏幕从竖屏换成横屏）旧图也不会溢出到格子外面。
+ */
 .board-target {
+  position: absolute;
+  inset: 8px;
   display: grid;
   place-items: center;
-  width: 100%;
-  height: 100%;
   touch-action: none;
   user-select: none;
 }
 
 .board-target :deep(svg) {
   display: block;
+  max-width: 100%;
+  max-height: 100%;
 }
 
 .board-fallback {
@@ -464,70 +501,51 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.status {
-  grid-area: status;
+/* 两个标记按钮：左边“认识”（绿色），右边“加入错题本”（黄色） */
+.marks {
+  grid-area: marks;
   display: flex;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 999px;
-  background: #f1eee6;
+  gap: 8px;
 }
 
-.status-btn {
-  flex: 1;
+.mark-btn {
+  flex: 1 1 0;
   min-width: 0;
-  min-height: 34px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  font-size: 15px;
-  white-space: nowrap;
-  color: var(--muted);
-}
-
-.status-btn.is-active.is-learning {
-  background: var(--amber-soft);
-  color: var(--amber);
-  font-weight: 600;
-}
-
-.status-btn.is-active.is-learned {
-  background: var(--green-soft);
-  color: var(--green);
-  font-weight: 600;
-}
-
-.status-btn.is-active.is-new {
-  background: var(--card);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.wrong-btn {
-  grid-area: wrong;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   min-height: 40px;
   padding: 4px 12px;
-  border: 1px dashed #d5b21a;
+  border: 1px dashed var(--line);
   border-radius: 999px;
   background: transparent;
-  color: var(--amber);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.3;
-  text-align: center;
+  white-space: nowrap;
 }
 
-.wrong-btn.is-on {
+.mark-btn:disabled {
+  opacity: 0.6;
+}
+
+.mark-btn.is-known {
+  border-color: #7cc09a;
+  color: var(--green);
+}
+
+.mark-btn.is-wrong {
+  border-color: #d5b21a;
+  color: var(--amber);
+}
+
+.mark-btn.is-on {
   border-style: solid;
-  background: var(--amber-soft);
   font-weight: 600;
 }
 
-.wrong-btn:disabled {
-  opacity: 0.6;
+.mark-btn.is-known.is-on {
+  background: var(--green-soft);
+}
+
+.mark-btn.is-wrong.is-on {
+  background: var(--amber-soft);
 }
 
 .section-title {
@@ -661,10 +679,28 @@ onBeforeUnmount(() => {
   }
 }
 
+/* 手机上每行之间的间距更紧一些，田字格最小 120 像素，把位置让给课文、词语和例句 */
 @media (max-width: 639px) {
-  .wrong-btn {
-    padding: 0 10px;
+  .char-card {
+    grid-template-rows: auto minmax(120px, 1fr) auto auto auto auto auto;
+    gap: 4px;
+  }
+
+  /* 手机上“词语”两个字放在词语的左边，放不下时再回到上面一行 */
+  .words {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+
+  .words .section-title {
+    margin: 0;
     white-space: nowrap;
+  }
+
+  .mark-btn {
+    padding: 4px 10px;
   }
 }
 
@@ -681,23 +717,38 @@ onBeforeUnmount(() => {
 }
 
 /*
- * 宽屏（电脑、横屏的平板）：左边从上到下是田字格、三个按钮和词语，右边是拼音、例句，
- * 最下面一行是掌握情况和错题本。田字格占满右边各行加起来的高度，屏幕矮时它跟着变小。
+ * 宽屏（电脑、横屏的平板）：左边从上到下是田字格、三个按钮和词语，右边是拼音、出处和例句，
+ * 下面一行是“认识”和“加入错题本”。田字格占满右边各行加起来的高度，屏幕矮时它跟着变小。
  */
 @media (min-width: 900px), (min-width: 640px) and (min-aspect-ratio: 1/1) {
   .char-card {
-    grid-template-columns: min(46%, 460px) minmax(0, 1fr) auto;
+    grid-template-columns: min(46%, 460px) minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
     grid-template-areas:
-      'board info info'
-      'board sentences sentences'
-      'board . .'
-      'board status wrong'
-      'actions actions .'
-      'words words .'
-      'foot foot foot';
+      'board info'
+      'board sentences'
+      'board .'
+      'board marks'
+      'actions actions'
+      'words words'
+      'foot foot';
     gap: 6px 12px;
     padding: 12px 16px;
+  }
+
+  /* 宽屏时出处直接跟在拼音和标记后面，少占一行 */
+  .where {
+    flex: 1 1 auto;
+  }
+
+  /* 宽屏时两个标记按钮不用拉满整行 */
+  .marks {
+    justify-content: flex-start;
+  }
+
+  .mark-btn {
+    flex: 0 1 200px;
+    min-width: 150px;
   }
 
   /* 宽屏时“词语”两个字放在词语的左边，少占一行 */

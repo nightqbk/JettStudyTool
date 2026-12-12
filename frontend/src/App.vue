@@ -41,6 +41,7 @@ async function onSwitch(event: Event): Promise<void> {
         <RouterLink to="/wrongbook" class="app-nav-link" :class="{ 'is-active': route.name === 'wrongbook' }">
           错题本<span v-if="store.wrongChars.length" class="app-nav-count">{{ store.wrongChars.length }}</span>
         </RouterLink>
+        <RouterLink to="/history" class="app-nav-link" :class="{ 'is-active': route.name === 'history' }">记录</RouterLink>
         <RouterLink to="/settings" class="app-nav-link" :class="{ 'is-active': route.name === 'settings' }">设置</RouterLink>
       </nav>
       <label class="learner-switch">

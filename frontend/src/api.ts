@@ -4,8 +4,8 @@ import type {
   BookDetail,
   BookSummary,
   CharDetail,
-  CharStatus,
   Learner,
+  StudyLog,
   TextbookStats,
   WrongEntry,
 } from './types'
@@ -59,16 +59,36 @@ export function saveChar(
   return request(`/api/chars/${encodeURIComponent(char)}`, { method: 'PUT', body: JSON.stringify(data) })
 }
 
-export function setCharStatus(learnerId: number, char: string, status: CharStatus): Promise<void> {
+/** 标记孩子是否认识这个字。 */
+export function setCharKnown(learnerId: number, char: string, known: boolean): Promise<void> {
   return request(`/api/learners/${learnerId}/chars/${encodeURIComponent(char)}`, {
     method: 'PUT',
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ known }),
   })
 }
 
-/** 记一次学习：这个字的学习次数加一，返回新的次数。 */
-export function recordStudy(learnerId: number, char: string): Promise<{ char: string; studyCount: number }> {
-  return request(`/api/learners/${learnerId}/study`, { method: 'POST', body: JSON.stringify({ char }) })
+/**
+ * 记一次学习：从 startedAt 这个时刻开始在字卡上停留了 seconds 秒，返回这个字的学习次数。
+ * 同一次学习（同一个字、同一个开始时间）重复提交时只更新时长，不会多记一次。
+ * keepalive 用于页面正在关闭时的最后一次提交。
+ */
+export function recordStudy(
+  learnerId: number,
+  char: string,
+  startedAt: string,
+  seconds: number,
+  keepalive = false,
+): Promise<{ char: string; studyCount: number; lastStudiedAt: string }> {
+  return request(`/api/learners/${learnerId}/study`, {
+    method: 'PUT',
+    keepalive,
+    body: JSON.stringify({ char, startedAt, seconds }),
+  })
+}
+
+/** 某个孩子最近的学习记录，新的在前。 */
+export function fetchStudyLogs(learnerId: number): Promise<StudyLog[]> {
+  return request<StudyLog[]>(`/api/learners/${learnerId}/study-logs`)
 }
 
 export function fetchWrongBook(learnerId: number): Promise<WrongEntry[]> {

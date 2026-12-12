@@ -83,6 +83,18 @@ public sealed class AppDb(IWebHostEnvironment env)
             value TEXT NOT NULL
         )
         """,
+        // 每次学习一条：什么时候开始看这张字卡，一共看了多久
+        """
+        CREATE TABLE IF NOT EXISTS study_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            learner_id INTEGER NOT NULL,
+            char TEXT NOT NULL,
+            studied_at TEXT NOT NULL,
+            seconds INTEGER NOT NULL DEFAULT 0
+        )
+        """,
+        // 同一次学习（同一个孩子、同一个字、同一个开始时间）只留一条，之后只补记时长
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_study_log_session ON study_log (learner_id, char, studied_at)",
     ];
 
     public string DataDir => Path.Combine(env.ContentRootPath, "data");
@@ -144,6 +156,13 @@ public sealed class AppDb(IWebHostEnvironment env)
         // 旧版数据库缺的列在这里补上
         AddColumnIfMissing(connection, "chars", "words", "TEXT NOT NULL DEFAULT '[]'");
         AddColumnIfMissing(connection, "char_status", "study_count", "INTEGER NOT NULL DEFAULT 0");
+
+        // “学习中”这个状态已经不用了，改成“还没认识”
+        using (var cleanup = connection.CreateCommand())
+        {
+            cleanup.CommandText = "UPDATE char_status SET status = 'new' WHERE status = 'learning'";
+            cleanup.ExecuteNonQuery();
+        }
 
         if (!LearnerExists(connection))
         {

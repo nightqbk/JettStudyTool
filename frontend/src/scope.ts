@@ -79,6 +79,19 @@ export function lessonOf(book: DeepReadonly<BookDetail>, char: string): string |
   return null
 }
 
+/**
+ * 这个字出现在课本的哪些课，每项是“单元 · 课文”。同一个字在同一课的识字表和写字表里各出现一次，只算一课。
+ */
+export function placesOf(book: DeepReadonly<BookDetail>, char: string): string[] {
+  const result: string[] = []
+  for (const unit of book.units) {
+    for (const lesson of unit.lessons) {
+      if (lesson.chars.some((item) => item.char === char)) result.push(`${unit.title} · ${lesson.title}`)
+    }
+  }
+  return result
+}
+
 /** 把一个范围内的生字随机打乱顺序。 */
 export function shuffle<T>(items: readonly T[]): T[] {
   const result = [...items]
