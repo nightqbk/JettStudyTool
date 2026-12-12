@@ -104,7 +104,8 @@ app.MapGet("/api/books/{bookId}", (string bookId, long? learnerId, AppDb db) =>
 
     using var command = connection.CreateCommand();
     command.CommandText = """
-        SELECT l.unit_title, l.id, l.title, c.char, c.level, ch.pinyin_override, s.status
+        SELECT l.unit_title, l.id, l.title, c.char, c.level, ch.pinyin_override, s.status,
+            COALESCE(s.can_write, 0)
         FROM lessons l
         JOIN lesson_chars c ON c.lesson_id = l.id
         JOIN chars ch ON ch.char = c.char
@@ -121,7 +122,8 @@ app.MapGet("/api/books/{bookId}", (string bookId, long? learnerId, AppDb db) =>
     while (reader.Read())
     {
         var row = new CharEntry(reader.GetString(3), reader.GetString(4),
-            reader.IsDBNull(5) ? null : reader.GetString(5), !reader.IsDBNull(6) && reader.GetString(6) == "learned");
+            reader.IsDBNull(5) ? null : reader.GetString(5), !reader.IsDBNull(6) && reader.GetString(6) == "learned",
+            reader.GetInt32(7) == 1);
 
         if (units.Count == 0 || units[^1].Title != reader.GetString(0))
         {
@@ -159,7 +161,7 @@ app.MapGet("/api/chars/{char}", (string @char, long? learnerId, AppDb db) =>
     using var command = connection.CreateCommand();
     command.CommandText = """
         SELECT c.pinyin_override, c.sentences, s.status, w.correct_streak, c.words,
-            COALESCE(s.study_count, 0),
+            COALESCE(s.study_count, 0), COALESCE(s.can_write, 0),
             (SELECT max(g.studied_at) FROM study_log g WHERE g.char = c.char AND g.learner_id = $learnerId)
         FROM chars c
         LEFT JOIN char_status s ON s.char = c.char AND s.learner_id = $learnerId
@@ -180,10 +182,11 @@ app.MapGet("/api/chars/{char}", (string @char, long? learnerId, AppDb db) =>
     var correctStreak = inWrongBook ? reader.GetInt32(3) : 0;
     var words = JsonSerializer.Deserialize<string[]>(reader.GetString(4)) ?? [];
     var studyCount = reader.GetInt32(5);
-    var lastStudiedAt = reader.IsDBNull(6) ? null : reader.GetString(6);
-    // 数据库里 status 是 learned 表示已经认识；以前的“学习中”启动时已经改成了 new
+    var written = reader.GetInt32(6) == 1;
+    var lastStudiedAt = reader.IsDBNull(7) ? null : reader.GetString(7);
+    // 数据库里 status 是 learned 表示已经会读（界面上叫“会读”）；以前的“学习中”启动时已经改成了 new
     var known = !reader.IsDBNull(2) && reader.GetString(2) == "learned";
-    return Results.Ok(new CharDetail(@char, pinyin, sentences, known, inWrongBook, correctStreak, words, studyCount, lastStudiedAt));
+    return Results.Ok(new CharDetail(@char, pinyin, sentences, known, written, inWrongBook, correctStreak, words, studyCount, lastStudiedAt));
 });
 
 // 学习记录：在字卡上停留满一定时间后记一条，停留过程中和离开字卡时再补记时长。
@@ -525,32 +528,51 @@ app.MapPut("/api/chars/{char}", (string @char, CharEdit edit, AppDb db) =>
     return Results.Ok(new { @char, pinyin, sentences, words });
 });
 
-app.MapPut("/api/learners/{learnerId}/chars/{char}", (long learnerId, string @char, KnownRequest request, AppDb db) =>
+app.MapPut("/api/learners/{learnerId}/chars/{char}", (long learnerId, string @char, MarkRequest request, AppDb db) =>
 {
-    if (@char.Length != 1 || request.Known is null)
+    if (@char.Length != 1 || (request.Known is null && request.Written is null))
     {
         return Results.BadRequest(new { message = "请求参数不正确" });
     }
 
-    // 数据库里用 status = 'learned' 表示“认识”，其余都是还没认识
-    var status = request.Known.Value ? "learned" : "new";
+    // 数据库里 status = 'learned' 表示“会读”，can_write = 1 表示“会写”，两项互不联动
+    var now = DateTime.UtcNow.ToString("o");
     using var connection = db.Open();
     using var command = connection.CreateCommand();
     command.CommandText = """
-        INSERT INTO char_status (learner_id, char, status, updated_at)
-        SELECT $learnerId, char, $status, $now FROM chars WHERE char = $char
+        INSERT INTO char_status (learner_id, char, status, updated_at, can_write)
+        SELECT $learnerId, char, $status, $now, $written FROM chars WHERE char = $char
         ON CONFLICT (learner_id, char)
-        DO UPDATE SET status = $status, updated_at = $now
+        DO UPDATE SET
+            status = CASE WHEN $hasKnown = 1 THEN $status ELSE char_status.status END,
+            can_write = CASE WHEN $hasWritten = 1 THEN $written ELSE char_status.can_write END,
+            updated_at = $now
         """;
     command.Parameters.AddWithValue("$learnerId", learnerId);
     command.Parameters.AddWithValue("$char", @char);
-    command.Parameters.AddWithValue("$status", status);
-    command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("o"));
+    command.Parameters.AddWithValue("$status", request.Known == true ? "learned" : "new");
+    command.Parameters.AddWithValue("$written", request.Written == true ? 1 : 0);
+    command.Parameters.AddWithValue("$hasKnown", request.Known is null ? 0 : 1);
+    command.Parameters.AddWithValue("$hasWritten", request.Written is null ? 0 : 1);
+    command.Parameters.AddWithValue("$now", now);
     if (command.ExecuteNonQuery() == 0)
     {
         return Results.NotFound(new { message = "生字表里没有这个字" });
     }
-    return Results.Ok(new { known = request.Known.Value });
+
+    string status;
+    int written;
+    using (var query = connection.CreateCommand())
+    {
+        query.CommandText = "SELECT status, can_write FROM char_status WHERE learner_id = $learnerId AND char = $char";
+        query.Parameters.AddWithValue("$learnerId", learnerId);
+        query.Parameters.AddWithValue("$char", @char);
+        using var reader = query.ExecuteReader();
+        reader.Read();
+        status = reader.GetString(0);
+        written = reader.GetInt32(1);
+    }
+    return Results.Ok(new { known = status == "learned", written = written == 1 });
 });
 
 // 笔顺数据优先读 data/hanzi 里的缓存，没有时从前端依赖包里复制一份，这样新加的生字不用额外操作。
@@ -604,7 +626,7 @@ app.Run();
 
 record Learner(long Id, string Name);
 record LearnerRequest(string? Name);
-record CharDetail(string Char, string? Pinyin, string[] Sentences, bool Known, bool InWrongBook, int CorrectStreak, string[] Words, int StudyCount, string? LastStudiedAt);
+record CharDetail(string Char, string? Pinyin, string[] Sentences, bool Known, bool Written, bool InWrongBook, int CorrectStreak, string[] Words, int StudyCount, string? LastStudiedAt);
 record StudyRequest(string? Char, string? StartedAt, int Seconds);
 record StudyResult(string Char, int StudyCount, string LastStudiedAt);
 record StudyLog(string Char, string StudiedAt, int Seconds);
@@ -615,7 +637,7 @@ record WrongEntry(string Char, string? Pinyin, int WrongCount, int CorrectStreak
 record BookSummary(string Id, string Title, int CharCount, int WriteCount, int KnownCount);
 record Unit(string Title, List<Lesson> Lessons);
 record Lesson(string Id, string Title, List<CharEntry> Chars);
-record CharEntry(string Char, string Level, string? Pinyin, bool Known);
+record CharEntry(string Char, string Level, string? Pinyin, bool Known, bool Written);
 record BookDetail(string Id, string Title, List<Unit> Units, CharEntry[] AllChars);
 record CharEdit(string? Pinyin, string[]? Sentences, string[]? Words);
-record KnownRequest(bool? Known);
+record MarkRequest(bool? Known, bool? Written);

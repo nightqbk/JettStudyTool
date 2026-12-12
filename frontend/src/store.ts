@@ -9,12 +9,48 @@ import {
   recordAnswer,
   recordStudy as recordStudyRequest,
   removeWrong,
-  setCharKnown,
+  setCharMark,
 } from './api'
 import type { AnswerResult, BookDetail, BookSummary, CharDetail, Learner } from './types'
 
 const LEARNER_KEY = 'jett.learnerId'
 const BOOK_KEY = 'jett.bookId'
+
+/**
+ * 字详情缓存：按“孩子 + 字”区分，翻页时命中就不用再请求接口。
+ * 最多保留 60 个字，按最近使用顺序淘汰，避免长时间学习后缓存无限增长。
+ */
+const DETAIL_CACHE_LIMIT = 60
+const detailCache = new Map<string, CharDetail>()
+const detailPending = new Map<string, Promise<CharDetail>>()
+
+function detailKey(learnerId: number, char: string): string {
+  return `${learnerId}:${char}`
+}
+
+function touchDetail(key: string, detail?: CharDetail): void {
+  const value = detail ?? detailCache.get(key)
+  if (!value) return
+  detailCache.delete(key)
+  detailCache.set(key, value)
+  while (detailCache.size > DETAIL_CACHE_LIMIT) {
+    const oldest = detailCache.keys().next().value
+    if (oldest === undefined) break
+    detailCache.delete(oldest)
+  }
+}
+
+/** 本地改动之后同步缓存，避免翻回刚才的字时显示预读时的旧状态。 */
+function updateCachedDetail(learnerId: number, char: string, patch: Partial<CharDetail>): void {
+  const key = detailKey(learnerId, char)
+  const cached = detailCache.get(key)
+  if (cached) touchDetail(key, { ...cached, ...patch })
+}
+
+function clearDetailCache(): void {
+  // 正在请求中的 Promise 不取消，只是不再当作缓存使用
+  detailCache.clear()
+}
 
 interface State {
   ready: boolean
@@ -47,6 +83,8 @@ function loadLearnerId(): number | null {
 }
 
 async function loadLearnerData(id: number): Promise<void> {
+  // 切换孩子或重新导入教材会重新走这里，旧孩子的数据不能再命中缓存
+  clearDetailCache()
   state.learnerId = id
   localStorage.setItem(LEARNER_KEY, String(id))
   const [books, wrong] = await Promise.all([fetchBooks(id), fetchWrongBook(id)])
@@ -104,15 +142,57 @@ async function reloadBook(): Promise<void> {
   state.book = await fetchBook(state.bookId, state.learnerId)
 }
 
-async function loadDetail(char: string): Promise<CharDetail> {
-  if (state.learnerId === null) throw new Error('请先选择一个孩子')
-  return fetchChar(state.learnerId, char)
+/** 同步取已经缓存的字详情；翻页时命中就不进入加载态。 */
+function peekDetail(char: string): CharDetail | null {
+  if (state.learnerId === null) return null
+  const key = detailKey(state.learnerId, char)
+  const cached = detailCache.get(key)
+  if (!cached) return null
+  touchDetail(key, cached)
+  return cached
 }
 
-/** 标记“认识”或取消，并刷新课本里各个字的认识标记和已认识的字数。 */
-async function setKnown(learnerId: number, char: string, known: boolean): Promise<void> {
-  await setCharKnown(learnerId, char, known)
+async function loadDetail(char: string): Promise<CharDetail> {
+  if (state.learnerId === null) throw new Error('请先选择一个孩子')
+  const learnerId = state.learnerId
+  const key = detailKey(learnerId, char)
+  const cached = detailCache.get(key)
+  if (cached) {
+    touchDetail(key, cached)
+    return cached
+  }
+  const running = detailPending.get(key)
+  if (running) return running
+  const task = fetchChar(learnerId, char)
+    .then((detail) => {
+      touchDetail(key, detail)
+      return detail
+    })
+    .finally(() => {
+      detailPending.delete(key)
+    })
+  detailPending.set(key, task)
+  return task
+}
+
+/** 后台预读一个字；已经有缓存或正在请求时直接跳过，失败也不影响界面。 */
+function prefetchDetail(char: string): void {
+  if (!char || state.learnerId === null) return
+  const key = detailKey(state.learnerId, char)
+  if (detailCache.has(key) || detailPending.has(key)) return
+  void loadDetail(char).catch(() => {})
+}
+
+/** 标记会读/会写或取消，并刷新课本里各个字的标记和会读字数。 */
+async function setMark(
+  learnerId: number,
+  char: string,
+  mark: { known?: boolean; written?: boolean },
+): Promise<{ known: boolean; written: boolean }> {
+  const result = await setCharMark(learnerId, char, mark)
   await reloadBook()
+  updateCachedDetail(learnerId, char, result)
+  return result
 }
 
 /** 把“是否在错题本里”同步到全局列表，生字条和字卡据此显示标记。 */
@@ -125,11 +205,14 @@ function syncWrong(result: AnswerResult): AnswerResult {
 
 async function setWrong(learnerId: number, char: string, inWrongBook: boolean): Promise<AnswerResult> {
   const result = inWrongBook ? await addWrong(learnerId, char) : await removeWrong(learnerId, char)
+  updateCachedDetail(learnerId, char, { inWrongBook: result.inWrongBook, correctStreak: result.correctStreak })
   return syncWrong(result)
 }
 
 async function answer(learnerId: number, char: string, correct: boolean): Promise<AnswerResult> {
-  return syncWrong(await recordAnswer(learnerId, char, correct))
+  const result = await recordAnswer(learnerId, char, correct)
+  updateCachedDetail(learnerId, char, { inWrongBook: result.inWrongBook, correctStreak: result.correctStreak })
+  return syncWrong(result)
 }
 
 export interface StudyResult {
@@ -146,17 +229,21 @@ async function recordStudy(
   seconds: number,
   keepalive = false,
 ): Promise<StudyResult> {
-  return recordStudyRequest(learnerId, char, startedAt, seconds, keepalive)
+  const result = await recordStudyRequest(learnerId, char, startedAt, seconds, keepalive)
+  updateCachedDetail(learnerId, char, { studyCount: result.studyCount, lastStudiedAt: result.lastStudiedAt })
+  return result
 }
 
-/** 用字卡上发生的改动刷新课本里这个字对应的条目。 */
+/** 用字卡上发生的改动刷新课本和缓存里这个字对应的条目。 */
 function patchChar(detail: CharDetail): void {
+  if (state.learnerId !== null) updateCachedDetail(state.learnerId, detail.char, detail)
   if (!state.book) return
   const patch = (entries: BookDetail['allChars']) => {
     const entry = entries.find((item) => item.char === detail.char)
     if (entry) {
       entry.pinyin = detail.pinyin
       entry.known = detail.known
+      entry.written = detail.written
     }
   }
   patch(state.book.allChars)
@@ -170,7 +257,9 @@ export const storeActions = {
   selectBook,
   reloadBook,
   loadDetail,
-  setKnown,
+  peekDetail,
+  prefetchDetail,
+  setMark,
   patchChar,
   setWrong,
   answer,

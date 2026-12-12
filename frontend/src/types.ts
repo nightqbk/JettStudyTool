@@ -9,8 +9,10 @@ export interface CharEntry {
   level: CharLevel
   /** 家长手工校正过的拼音，未校正时为 null */
   pinyin: string | null
-  /** 孩子是否已经认识这个字（字卡上点“认识”标记） */
+  /** 孩子是否已经会读这个字（界面上原来的“认识”） */
   known: boolean
+  /** 孩子是否已经会写这个字 */
+  written: boolean
 }
 
 export interface Lesson {
@@ -29,7 +31,7 @@ export interface BookSummary {
   title: string
   charCount: number
   writeCount: number
-  /** 这一册里孩子已经认识的字数 */
+  /** 这一册里孩子已经会读的字数 */
   knownCount: number
 }
 
@@ -47,8 +49,10 @@ export interface CharDetail {
   sentences: string[]
   /** 含这个字的词语 */
   words: string[]
-  /** 孩子是否已经认识这个字 */
+  /** 孩子是否已经会读这个字（界面上原来的“认识”） */
   known: boolean
+  /** 孩子是否已经会写这个字 */
+  written: boolean
   /** 是否在当前孩子的错题本里 */
   inWrongBook: boolean
   /** 连续答对的次数，答满 3 次自动移出错题本 */

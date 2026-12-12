@@ -69,6 +69,16 @@ export function scopeChars(book: DeepReadonly<BookDetail>, scope: string): reado
   return []
 }
 
+/**
+ * 多个学习范围合在一起的字，用于字库页的多选范围。
+ * 空选集返回空列表；包含“整册”时直接返回整册；其余情况把各范围的字去重合并（会写优先）。
+ */
+export function scopeCharsMulti(book: DeepReadonly<BookDetail>, scopes: readonly string[]): readonly CharEntry[] {
+  if (scopes.length === 0) return []
+  if (scopes.includes(ALL_SCOPE)) return book.allChars
+  return mergeChars(scopes.map((scope) => scopeChars(book, scope)))
+}
+
 /** 这个字第一次出现在哪一课，找不到时为 null。 */
 export function lessonOf(book: DeepReadonly<BookDetail>, char: string): string | null {
   for (const unit of book.units) {

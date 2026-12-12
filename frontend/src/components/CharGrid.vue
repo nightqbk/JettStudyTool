@@ -17,7 +17,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
       :class="[{ 'is-known': item.known, 'is-active': item.char === modelValue, 'is-wrong': wrong.includes(item.char) }, `is-${item.level}`]"
       role="option"
       :aria-selected="item.char === modelValue"
-      :aria-label="`${item.char}，${item.level === 'write' ? '要求会写' : '只要认识'}${item.known ? '，已认识' : ''}${wrong.includes(item.char) ? '，在错题本里' : ''}`"
+      :aria-label="`${item.char}，${item.level === 'write' ? '要求会写' : '只要认识'}${item.known ? '，已会读' : ''}${item.written ? '，已会写' : ''}${wrong.includes(item.char) ? '，在错题本里' : ''}`"
       @click="emit('update:modelValue', item.char)"
     >
       <span v-if="wrong.includes(item.char)" class="char-chip-wrong" aria-hidden="true">错</span>
@@ -127,7 +127,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
   color: var(--green);
 }
 
-/* 已经认识的字：右上角一个绿点 */
+/* 已经会读的字：右上角一个绿点 */
 .char-chip.is-known::after {
   content: '';
   position: absolute;

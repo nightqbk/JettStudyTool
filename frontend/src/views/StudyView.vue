@@ -5,7 +5,9 @@ import BookPicker from '../components/BookPicker.vue'
 import CharCard from '../components/CharCard.vue'
 import { ALL_SCOPE, lessonOf, placesOf, scopeChars, scopeOptions, shuffle } from '../scope'
 import { currentLearner, store, storeActions } from '../store'
+import { prefetchStroke } from '../strokeCache'
 import type { CharDetail, CharEntry } from '../types'
+import { pagerVisible, studyMenuOpen, togglePager } from '../ui'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,6 +22,16 @@ const error = ref('')
 const shuffleKey = ref(0)
 /** 字卡的编辑面板是否打开，打开时键盘方向键不切换生字 */
 const editing = ref(false)
+/** 字卡是否正在描红，描红时不要把手势当成翻页 */
+const tracing = ref(false)
+/** 翻页方向：1 是下一个（卡片向左滑），-1 是上一个（卡片向右滑） */
+const direction = ref<1 | -1>(1)
+/** 手指是否正在拖动字卡 */
+const dragging = ref(false)
+/** 手机菜单里的“编辑这个字”要用它打开字卡的编辑面板 */
+const card = ref<InstanceType<typeof CharCard> | null>(null)
+/** 学字舞台，用来找到当前字卡，直接改 CSS 变量实现跟手 */
+const stage = ref<HTMLElement | null>(null)
 
 const options = computed(() => (store.book ? scopeOptions(store.book) : []))
 
@@ -49,6 +61,31 @@ const where = computed(() => {
   return places.length === 1 ? places[0] : `${places[0]} 等 ${places.length} 课`
 })
 
+/**
+ * 翻页前先把当前字的上一个和下一个字的数据取回来：字详情和笔顺都缓存起来，
+ * 这样翻到相邻字时能直接显示，不用等接口返回。空闲时执行，失败会静默忽略。
+ */
+type IdleWindow = Window & {
+  requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
+}
+function preloadNeighbors(char: string): void {
+  const at = sequence.value.findIndex((item) => item.char === char)
+  if (at < 0) return
+  const neighbors = [sequence.value[at - 1]?.char, sequence.value[at + 1]?.char].filter(
+    (item): item is string => !!item,
+  )
+  if (neighbors.length === 0) return
+  const run = () => {
+    for (const item of neighbors) {
+      storeActions.prefetchDetail(item)
+      prefetchStroke(item)
+    }
+  }
+  const idle = (window as IdleWindow).requestIdleCallback
+  if (idle) idle(run, { timeout: 800 })
+  else window.setTimeout(run, 0)
+}
+
 watch(
   () => store.bookId,
   () => {
@@ -56,11 +93,14 @@ watch(
   },
 )
 
-// 进入页面或换了范围后，默认选中一个字：顺序学习选第一个还不认识的，随机学习选打乱后的第一个
+// 进入页面或换了范围后，默认选中一个字：顺序学习选第一个还不会读的，随机学习选打乱后的第一个
 watch(
   sequence,
   (list) => {
-    if (selected.value && list.some((item) => item.char === selected.value)) return
+    if (selected.value && list.some((item) => item.char === selected.value)) {
+      preloadNeighbors(selected.value)
+      return
+    }
     selected.value = (random.value ? list[0] : list.find((item) => !item.known))?.char ?? null
   },
   { immediate: true },
@@ -89,17 +129,25 @@ watch(
       return
     }
     const requested = char
-    loading.value = true
     error.value = ''
-    try {
-      const result = await storeActions.loadDetail(char)
-      // 快速切换时只保留最后一次请求的结果
-      if (requested === selected.value) detail.value = result
-    } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : String(cause)
-    } finally {
-      if (requested === selected.value) loading.value = false
+    // 命中预读缓存时直接显示，不进入加载态，翻页不会有“正在加载…”一闪
+    const cached = storeActions.peekDetail(char)
+    if (cached) {
+      detail.value = cached
+      loading.value = false
+    } else {
+      loading.value = true
+      try {
+        const result = await storeActions.loadDetail(char)
+        // 快速切换时只保留最后一次请求的结果
+        if (requested === selected.value) detail.value = result
+      } catch (cause) {
+        if (requested === selected.value) error.value = cause instanceof Error ? cause.message : String(cause)
+      } finally {
+        if (requested === selected.value) loading.value = false
+      }
     }
+    if (requested === selected.value) preloadNeighbors(requested)
   },
   { immediate: true },
 )
@@ -109,15 +157,23 @@ function onScopeChange(event: Event): void {
   scopeId.value = select.value
   // 选完后移开焦点，之后按左右方向键才是切换生字，而不是又换了一个范围
   select.blur()
+  studyMenuOpen.value = false
+}
+
+function onTracing(value: boolean): void {
+  tracing.value = value
 }
 
 function step(delta: 1 | -1): void {
   const next = sequence.value[index.value + delta]
-  if (next) selected.value = next.char
+  if (!next) return
+  direction.value = delta
+  selected.value = next.char
 }
 
 /** 重新打乱顺序，并从新顺序的第一个字开始。 */
 function reshuffle(): void {
+  direction.value = 1
   shuffleKey.value++
   selected.value = sequence.value[0]?.char ?? null
 }
@@ -131,6 +187,12 @@ function onEditing(value: boolean): void {
   editing.value = value
 }
 
+/** 手机上卡片标题行的“编辑”按钮隐藏了，从菜单里打开当前字的编辑面板。 */
+function openEditorFromMenu(): void {
+  card.value?.openEditor()
+  studyMenuOpen.value = false
+}
+
 // 键盘：右方向键是下一个，左方向键是上一个。在输入框、下拉框里按方向键是它们自己的操作，不接管
 function onKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || editing.value) return
@@ -139,6 +201,102 @@ function onKeydown(event: KeyboardEvent): void {
   if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '')) return
   event.preventDefault()
   step(event.key === 'ArrowRight' ? 1 : -1)
+}
+
+// 手机上左右滑动切换生字：左滑下一个，右滑上一个；拖动过程中字卡跟手移动
+const SWIPE_MIN_DISTANCE = 50
+const DRAG_START_DISTANCE = 8
+const DRAG_MAX_DISTANCE = 120
+let touchStart: { x: number; y: number } | null = null
+/** 字卡当前跟手移动的像素数（带阻尼），松手后旧卡从这个位置继续滑出 */
+let dragOffset = 0
+
+/** 当前字卡；过渡期间可能同时有两张，取到哪张就从哪张开始跟手 */
+function currentWrap(): HTMLElement | null {
+  return stage.value?.querySelector<HTMLElement>('.study-card-wrap') ?? null
+}
+
+function resetDragStyles(wrap: HTMLElement | null): void {
+  if (!wrap) return
+  wrap.classList.remove('is-dragging')
+  wrap.style.setProperty('--drag-x', '0px')
+  wrap.style.setProperty('--drag-alpha', '1')
+}
+
+function onTouchStart(event: TouchEvent): void {
+  if (event.touches.length !== 1 || editing.value || tracing.value || studyMenuOpen.value) return
+  const target = event.target as HTMLElement | null
+  // 按在按钮、下拉框、链接或田字格上时，交给它们自己处理，不要翻页
+  if (target?.closest('button, a, input, select, textarea, .board-target, [role="dialog"]')) return
+  const touch = event.touches[0]!
+  touchStart = { x: touch.clientX, y: touch.clientY }
+  dragging.value = false
+  dragOffset = 0
+  const wrap = currentWrap()
+  if (wrap) {
+    wrap.style.removeProperty('--leave-from')
+    wrap.style.setProperty('--drag-x', '0px')
+    wrap.style.setProperty('--drag-alpha', '1')
+  }
+}
+
+function onTouchMove(event: TouchEvent): void {
+  const start = touchStart
+  if (!start || event.touches.length !== 1) return
+  const touch = event.touches[0]!
+  const dx = touch.clientX - start.x
+  const dy = touch.clientY - start.y
+  if (!dragging.value) {
+    // 先判断是不是横向手势，避免上下滚动页面时字卡跟着晃
+    if (Math.abs(dx) < DRAG_START_DISTANCE || Math.abs(dx) <= Math.abs(dy)) return
+    dragging.value = true
+    currentWrap()?.classList.add('is-dragging')
+  }
+  // 拖远了加一点阻尼，卡片不会一直跟着手指跑出屏幕
+  const distance = Math.min(Math.abs(dx), DRAG_MAX_DISTANCE * 3)
+  const eased =
+    distance <= DRAG_MAX_DISTANCE ? distance : DRAG_MAX_DISTANCE + (distance - DRAG_MAX_DISTANCE) * 0.35
+  dragOffset = Math.sign(dx) * eased
+  const wrap = currentWrap()
+  if (wrap) {
+    wrap.style.setProperty('--drag-x', `${dragOffset}px`)
+    wrap.style.setProperty('--drag-alpha', String(1 - Math.min(eased / 700, 0.12)))
+  }
+}
+
+function onTouchEnd(event: TouchEvent): void {
+  const start = touchStart
+  touchStart = null
+  if (!start || event.changedTouches.length === 0) return
+  const touch = event.changedTouches[0]!
+  const dx = touch.clientX - start.x
+  const dy = touch.clientY - start.y
+  dragging.value = false
+  const wrap = currentWrap()
+  // 没达到阈值就平滑弹回原位
+  if (Math.abs(dx) < SWIPE_MIN_DISTANCE || Math.abs(dx) <= Math.abs(dy)) {
+    resetDragStyles(wrap)
+    return
+  }
+  direction.value = dx < 0 ? 1 : -1
+  // 已经是最后一张时滑出去就没有下一张了，直接弹回
+  if (!sequence.value[index.value + direction.value]) {
+    resetDragStyles(wrap)
+    return
+  }
+  if (wrap) {
+    // 旧卡从手指放开的位置接着滑出，不要先跳回原位
+    wrap.style.setProperty('--leave-from', `${dragOffset}px`)
+    wrap.style.setProperty('--drag-alpha', '1')
+    wrap.classList.remove('is-dragging')
+  }
+  step(direction.value)
+}
+
+function onTouchCancel(): void {
+  touchStart = null
+  dragging.value = false
+  resetDragStyles(currentWrap())
 }
 
 /** 字卡停留满这么久，就算学习过一次 */
@@ -303,7 +461,7 @@ function onPageHide(): void {
   </div>
 
   <div v-else-if="store.book" class="study">
-    <div class="study-top">
+    <div class="study-top" :class="{ 'is-open': studyMenuOpen }">
       <BookPicker />
       <label class="scope-field">
         <span class="scope-label">学习范围</span>
@@ -312,11 +470,16 @@ function onPageHide(): void {
         </select>
       </label>
       <div class="mode" role="group" aria-label="学习顺序">
-        <button type="button" class="mode-btn" :class="{ 'is-active': !random }" @click="random = false">顺序学习</button>
-        <button type="button" class="mode-btn" :class="{ 'is-active': random }" @click="random = true">随机学习</button>
+        <button type="button" class="mode-btn" :class="{ 'is-active': !random }" @click="random = false; studyMenuOpen = false">顺序学习</button>
+        <button type="button" class="mode-btn" :class="{ 'is-active': random }" @click="random = true; studyMenuOpen = false">随机学习</button>
       </div>
-      <button v-if="random" type="button" class="btn reshuffle-btn" @click="reshuffle">重新打乱</button>
-      <span class="books-progress">{{ currentLearner?.name }}已认识 {{ knownCount }} 个字</span>
+      <!-- 手机上字卡标题行的“编辑”隐藏了，改从菜单进入；翻页行也可以在这里收起 -->
+      <button v-if="detail" type="button" class="btn menu-action" @click="openEditorFromMenu">编辑这个字</button>
+      <button type="button" class="btn menu-action" :aria-pressed="pagerVisible" @click="togglePager">
+        {{ pagerVisible ? '隐藏翻页' : '显示翻页' }}
+      </button>
+      <button v-if="random" type="button" class="btn reshuffle-btn" @click="reshuffle(); studyMenuOpen = false">重新打乱</button>
+      <span class="books-progress">{{ currentLearner?.name }}已会读 {{ knownCount }} 个字</span>
     </div>
 
     <div class="chars-head">
@@ -329,23 +492,36 @@ function onPageHide(): void {
       <RouterLink class="chars-link" :to="{ path: '/chars', query: { scope } }">查看字库</RouterLink>
     </div>
 
-    <div class="study-stage">
-      <div v-if="error" class="empty card">这个字加载失败：{{ error }}</div>
-      <CharCard
-        v-else-if="detail"
-        :key="detail.char"
-        :detail="detail"
-        :level="currentLevel"
-        :position="index + 1"
-        :total="sequence.length"
-        :random="random"
-        :where="where"
-        @updated="onUpdated"
-        @step="step"
-        @reshuffle="reshuffle"
-        @editing="onEditing"
-      />
-      <div v-else class="empty card">{{ loading ? '正在加载…' : '这个范围里还没有生字' }}</div>
+    <div
+      ref="stage"
+      class="study-stage"
+      @touchstart.passive="onTouchStart"
+      @touchmove.passive="onTouchMove"
+      @touchend.passive="onTouchEnd"
+      @touchcancel.passive="onTouchCancel"
+    >
+      <Transition :name="direction === 1 ? 'slide-next' : 'slide-prev'">
+        <div :key="detail?.char ?? 'empty'" class="study-card-wrap">
+          <div v-if="error" class="empty card">这个字加载失败：{{ error }}</div>
+          <CharCard
+            v-else-if="detail"
+            ref="card"
+            :detail="detail"
+            :level="currentLevel"
+            :position="index + 1"
+            :total="sequence.length"
+            :random="random"
+            :where="where"
+            :show-pager="pagerVisible"
+            @updated="onUpdated"
+            @step="step"
+            @reshuffle="reshuffle"
+            @editing="onEditing"
+            @tracing="onTracing"
+          />
+          <div v-else class="empty card">{{ loading ? '正在加载…' : '这个范围里还没有生字' }}</div>
+        </div>
+      </Transition>
     </div>
   </div>
 </template>
@@ -433,6 +609,14 @@ function onPageHide(): void {
   font-size: 14px;
 }
 
+/* 手机上才需要在菜单里补充“编辑”和“翻页显隐”，电脑上字卡标题行已有编辑按钮 */
+.menu-action {
+  display: none;
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
 .chars-head {
   display: flex;
   align-items: center;
@@ -489,15 +673,91 @@ function onPageHide(): void {
 }
 
 .study-stage {
+  position: relative;
   display: flex;
   flex: 1 0 auto;
   justify-content: center;
   min-height: 0;
+  /* 滑动动画期间卡片会横向移出去，不要让整页出现横向滚动条 */
+  overflow: hidden;
+  touch-action: pan-y;
 }
 
-.study-stage > * {
+/*
+ * 两张字卡叠在一起做交叉滑动：旧卡滑出的同时新卡从另一边滑进来，中间不再停顿。
+ * --drag-x 由触摸事件直接写在当前字卡上，跟手时不走过渡；松手后交给下面的动画。
+ */
+.study-card-wrap {
+  position: absolute;
+  inset: 0;
   width: 100%;
+  /* 字卡占满学字页可用高度，内部再按上下分布、中间留白 */
+  height: 100%;
   max-width: 960px;
+  margin: 0 auto;
+  transform: translateX(var(--drag-x, 0px));
+  opacity: var(--drag-alpha, 1);
+  transition: transform 260ms cubic-bezier(0.25, 0.8, 0.3, 1), opacity 200ms ease;
+  will-change: transform, opacity;
+}
+
+.study-card-wrap.is-dragging {
+  transition: none;
+}
+
+/* 下一个：旧卡向左，新卡从右边进来；上一个反过来 */
+.slide-next-leave-active,
+.slide-prev-leave-active {
+  z-index: 2;
+  transition: transform 250ms cubic-bezier(0.3, 0.75, 0.5, 1), opacity 170ms ease;
+}
+
+.slide-next-enter-active,
+.slide-prev-enter-active {
+  z-index: 1;
+  transition: transform 270ms cubic-bezier(0.2, 0.8, 0.3, 1), opacity 220ms ease;
+}
+
+.slide-next-enter-from {
+  transform: translateX(38%) scale(0.985);
+  opacity: 0;
+}
+
+.slide-prev-enter-from {
+  transform: translateX(-38%) scale(0.985);
+  opacity: 0;
+}
+
+/* --leave-from 是手指松开时卡片所在的位置，接着往边上滑，不会先跳回中间 */
+.slide-next-leave-to {
+  transform: translateX(calc(var(--leave-from, 0px) - 38%));
+  opacity: 0;
+}
+
+.slide-prev-leave-to {
+  transform: translateX(calc(var(--leave-from, 0px) + 38%));
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .study-card-wrap,
+  .study-card-wrap.is-dragging {
+    transition: none;
+  }
+
+  .slide-next-enter-active,
+  .slide-next-leave-active,
+  .slide-prev-enter-active,
+  .slide-prev-leave-active {
+    transition: none;
+  }
+
+  .slide-next-enter-from,
+  .slide-next-leave-to,
+  .slide-prev-enter-from,
+  .slide-prev-leave-to {
+    transform: none;
+  }
 }
 
 .empty {
@@ -531,6 +791,28 @@ function onPageHide(): void {
   .scope-label,
   .chars-head {
     display: none;
+  }
+
+  /* 手机上选择区默认收起，点顶部“菜单”后浮在字卡上方显示 */
+  .study-top {
+    display: none;
+  }
+
+  .study-top.is-open {
+    position: relative;
+    z-index: 25;
+    display: flex;
+    flex-wrap: wrap;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    box-shadow: 0 4px 12px rgba(31, 35, 40, 0.14);
+  }
+
+  .menu-action {
+    display: inline-flex;
+    align-items: center;
   }
 }
 </style>

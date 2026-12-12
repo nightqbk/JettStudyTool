@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import HanziWriter from 'hanzi-writer'
+import { cachedStroke, loadStroke } from '../strokeCache'
 
 /**
  * 测验里的描红题：在田字格里按笔顺把字写出来。
@@ -38,10 +39,15 @@ function mount(): void {
     showCharacter: false,
     showOutline: true,
     charDataLoader: (char, onLoad, onError) => {
-      fetch(`/api/hanzi/${encodeURIComponent(char)}.json`)
-        .then((response) => (response.ok ? response.json() : Promise.reject(new Error('no data'))))
-        .then(onLoad)
-        .catch(onError)
+      const cached = cachedStroke(char)
+      if (cached) {
+        onLoad(cached)
+        return
+      }
+      void loadStroke(char).then((data) => {
+        if (data) onLoad(data)
+        else onError()
+      })
     },
     onLoadCharDataError: () => {
       missing.value = true

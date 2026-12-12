@@ -1,13 +1,34 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import HanziWriter from 'hanzi-writer'
+import HanziWriter, { type CharacterJson } from 'hanzi-writer'
 import { autoPinyin, wordPinyin } from '../pinyin'
 import { REQUIRED_STREAK } from '../quiz'
 import { speak } from '../speech'
 import { store, storeActions } from '../store'
+import { cachedStroke, loadStroke } from '../strokeCache'
 import { formatDayTime } from '../time'
 import type { CharDetail, CharLevel } from '../types'
 import CharEditor from './CharEditor.vue'
+
+/**
+ * 拼音默认不显示。开关在同一页面内记住：换字卡时组件会重建，但这里的状态不会重置。
+ */
+const showPinyin = ref(readPinyinPreference())
+function readPinyinPreference(): boolean {
+  try {
+    return localStorage.getItem('jett.showPinyin') === '1'
+  } catch {
+    return false
+  }
+}
+function togglePinyin(): void {
+  showPinyin.value = !showPinyin.value
+  try {
+    localStorage.setItem('jett.showPinyin', showPinyin.value ? '1' : '0')
+  } catch {
+    // 隐私模式下存储不可用时，开关仍然有效，只是下次打开页面会重置
+  }
+}
 
 const props = defineProps<{
   detail: CharDetail
@@ -18,6 +39,8 @@ const props = defineProps<{
   random: boolean
   /** 这个字在哪一单元的哪一课，例如“第一单元 识字 · 识字1 天地人” */
   where: string
+  /** 手机菜单里可以隐藏底部的翻页行 */
+  showPager: boolean
 }>()
 const emit = defineEmits<{
   (e: 'updated', value: CharDetail): void
@@ -25,6 +48,8 @@ const emit = defineEmits<{
   (e: 'reshuffle'): void
   /** 编辑面板打开或关闭时通知外层：打开期间不能用键盘切换生字 */
   (e: 'editing', value: boolean): void
+  /** 描红开始或结束时通知外层：描红期间不能用滑动切换生字 */
+  (e: 'tracing', value: boolean): void
 }>()
 
 const target = ref<HTMLDivElement | null>(null)
@@ -39,6 +64,13 @@ let mountedSize = 0
 let resizeTimer: number | undefined
 let finishTimer: number | undefined
 let observer: ResizeObserver | null = null
+
+/** 笔顺编号：每个编号在田字格里的像素位置，以及动画已经写到第几笔 */
+const strokePositions = ref<{ x: number; y: number }[]>([])
+const shownStrokes = ref(0)
+const animating = ref(false)
+let strokeData: CharacterJson | null = null
+let animationToken = 0
 
 const pinyin = computed(() => props.detail.pinyin ?? autoPinyin(props.detail.char))
 
@@ -55,10 +87,50 @@ const note = computed(() => {
   return ''
 })
 
+/**
+ * 笔顺编号放在每一笔起笔附近、朝田字格外侧偏一点的位置，像字帖上的编号一样。
+ * hanzi-writer 的数据坐标范围是 x:0~1024、y:-124~900，换算时用库自带的变换，
+ * 避免自己猜缩放和居中方式；数字最后再限制在格子里。
+ */
+const DATA_CENTER_Y = 388
+function strokeNumberPositions(data: CharacterJson, size: number, padding: number): { x: number; y: number }[] {
+  const { x: offsetX, y: offsetY, scale } = HanziWriter.getScalingTransform(size, size, padding)
+  return data.medians.map((median) => {
+    const index = Math.min(median.length - 1, Math.max(0, Math.round((median.length - 1) * 0.28)))
+    const point = median[index] ?? [512, DATA_CENTER_Y]
+    const previous = median[Math.max(0, index - 1)] ?? point
+    let nx = -(point[1] - previous[1])
+    let ny = point[0] - previous[0]
+    const length = Math.hypot(nx, ny) || 1
+    nx /= length
+    ny /= length
+    // 法线朝向字的中心时翻转，编号就落在笔画外侧，不盖住笔迹
+    if (nx * (512 - point[0]) + ny * (DATA_CENTER_Y - point[1]) > 0) {
+      nx = -nx
+      ny = -ny
+    }
+    const shift = 100
+    const px = offsetX + (point[0] + nx * shift) * scale
+    // 数据坐标的 y 轴朝上，屏幕上的 y 要反过来
+    const py = size - offsetY - (point[1] + ny * shift) * scale
+    return {
+      x: Math.max(12, Math.min(size - 12, px)),
+      y: Math.max(12, Math.min(size - 12, py)),
+    }
+  })
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
 function setEditing(value: boolean): void {
   editing.value = value
   emit('editing', value)
 }
+
+// 手机上卡片标题行的“编辑”按钮隐藏了，改由学字页菜单调用这里打开
+defineExpose({ openEditor: () => setEditing(true) })
 
 /** 田字格是正方形，边长取格子里剩下的宽度和高度中较小的那个。 */
 function boardSize(): number {
@@ -74,14 +146,21 @@ function mount(): void {
   // hanzi-writer 每次都会往格子里再放一张新的田字格，重新绘制前要先清掉上一张，否则会越叠越多
   element.replaceChildren()
   const size = boardSize()
+  const padding = Math.round(size * 0.08)
   missing.value = false
   tracing.value = false
   finished.value = false
+  animationToken++
+  animating.value = false
+  shownStrokes.value = 0
+  strokePositions.value = []
+  strokeData = null
+  emit('tracing', false)
   mountedSize = size
   writer = HanziWriter.create(element, props.detail.char, {
     width: size,
     height: size,
-    padding: Math.round(size * 0.08),
+    padding,
     strokeColor: '#1f2328',
     outlineColor: '#d8d1c3',
     highlightColor: '#f0b429',
@@ -90,10 +169,22 @@ function mount(): void {
     showCharacter: true,
     showOutline: true,
     charDataLoader: (char, onLoad, onError) => {
-      fetch(`/api/hanzi/${encodeURIComponent(char)}.json`)
-        .then((response) => (response.ok ? response.json() : Promise.reject(new Error('no data'))))
-        .then(onLoad)
-        .catch(onError)
+      const cached = cachedStroke(char)
+      if (cached) {
+        strokeData = cached
+        strokePositions.value = strokeNumberPositions(cached, size, padding)
+        onLoad(cached)
+        return
+      }
+      void loadStroke(char).then((data) => {
+        if (!data) {
+          onError()
+          return
+        }
+        strokeData = data
+        strokePositions.value = strokeNumberPositions(data, size, padding)
+        onLoad(data)
+      })
     },
     onLoadCharDataError: () => {
       missing.value = true
@@ -105,6 +196,9 @@ function unmount(): void {
   window.clearTimeout(resizeTimer)
   window.clearTimeout(finishTimer)
   observer?.disconnect()
+  animationToken++
+  animating.value = false
+  shownStrokes.value = 0
   writer = null
   if (target.value) target.value.replaceChildren()
 }
@@ -113,15 +207,39 @@ function play(): void {
   speak(props.detail.char)
 }
 
-function animate(): void {
-  if (!writer || tracing.value) return
-  writer.animateCharacter()
+/**
+ * 逐笔播放笔顺：每写完一笔就在旁边标出编号，结束后编号留在格子里，方便对照完整的笔顺。
+ * 用 animateStroke 而不是 animateCharacter，才能在每一笔结束时知道该显示哪个编号。
+ */
+async function animate(): Promise<void> {
+  if (!writer || tracing.value || animating.value || !strokeData) return
+  const activeWriter = writer
+  const token = ++animationToken
+  animating.value = true
+  shownStrokes.value = 0
+  try {
+    await activeWriter.hideCharacter({ duration: 120 })
+    const count = strokeData.medians.length
+    for (let i = 0; i < count; i++) {
+      if (token !== animationToken || activeWriter !== writer) return
+      shownStrokes.value = i + 1
+      await activeWriter.animateStroke(i)
+      if (i < count - 1) await wait(170)
+    }
+  } finally {
+    if (token === animationToken) animating.value = false
+  }
 }
 
 function startTracing(): void {
   if (!writer) return
+  // 描红时只留淡淡的字形轮廓，不要笔顺编号干扰练习
+  animationToken++
+  animating.value = false
+  shownStrokes.value = 0
   tracing.value = true
   finished.value = false
+  emit('tracing', true)
   writer.hideCharacter()
   writer.quiz({
     showHintAfterMisses: 2,
@@ -140,13 +258,14 @@ function stopTracing(): void {
   writer.showCharacter()
   tracing.value = false
   finished.value = false
+  emit('tracing', false)
 }
 
 function parts(sentence: string): string[] {
   return sentence.split(props.detail.char)
 }
 
-/** 点“认识”：标记孩子认识这个字；已经标记过的，再点一次取消。 */
+/** 点“会读”：标记孩子会读这个字；已经标记过的，再点一次取消。 */
 async function toggleKnown(): Promise<void> {
   if (busy.value || store.learnerId === null) return
   const previous = props.detail
@@ -154,7 +273,25 @@ async function toggleKnown(): Promise<void> {
   busy.value = true
   emit('updated', { ...previous, known })
   try {
-    await storeActions.setKnown(store.learnerId, previous.char, known)
+    const result = await storeActions.setMark(store.learnerId, previous.char, { known })
+    emit('updated', { ...previous, ...result })
+  } catch {
+    emit('updated', previous)
+  } finally {
+    busy.value = false
+  }
+}
+
+/** 点“会写”：标记孩子会写这个字；和“会读”互不联动，再点一次取消。 */
+async function toggleWritten(): Promise<void> {
+  if (busy.value || store.learnerId === null) return
+  const previous = props.detail
+  const written = !previous.written
+  busy.value = true
+  emit('updated', { ...previous, written })
+  try {
+    const result = await storeActions.setMark(store.learnerId, previous.char, { written })
+    emit('updated', { ...previous, ...result })
   } catch {
     emit('updated', previous)
   } finally {
@@ -202,22 +339,46 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="card char-card">
+  <section class="card char-card" :class="{ 'no-pager': !showPager }">
     <header class="card-head">
-      <div class="pinyin-big">{{ pinyin }}</div>
+      <button
+        type="button"
+        class="pinyin-toggle"
+        :class="{ 'is-on': showPinyin }"
+        :aria-pressed="showPinyin"
+        @click="togglePinyin"
+      >
+        {{ showPinyin ? '隐藏拼音' : '显示拼音' }}
+      </button>
+      <button type="button" class="sound-btn" aria-label="朗读这个字的读音" title="朗读这个字的读音" @click="play">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
+          <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+      </button>
+      <span v-if="showPinyin" class="pinyin-big">{{ pinyin }}</span>
       <span class="level-badge" :class="`is-${level}`">{{ level === 'write' ? '要求会写' : '只要认识' }}</span>
       <span class="study-count">{{ studyLabel }}</span>
       <button type="button" class="btn card-edit" @click="setEditing(true)">编辑</button>
-      <p class="where">
-        <span class="where-lesson">{{ where }}</span>
-        <span v-if="lastStudy" class="where-last">{{ lastStudy }}</span>
-      </p>
     </header>
+
+    <p class="where">
+      <span class="where-lesson">{{ where }}</span>
+      <span v-if="lastStudy" class="where-last">{{ lastStudy }}</span>
+    </p>
 
     <div class="board-wrap">
       <div class="board-box">
         <div class="board" :class="{ 'is-empty': missing }">
           <div ref="target" class="board-target"></div>
+          <div class="stroke-numbers" aria-hidden="true">
+            <span
+              v-for="(position, i) in strokePositions.slice(0, shownStrokes)"
+              :key="i"
+              class="stroke-number"
+              :style="{ left: `${position.x}px`, top: `${position.y}px` }"
+            >{{ i + 1 }}</span>
+          </div>
           <span v-if="missing" class="board-fallback">{{ detail.char }}</span>
           <p v-if="note" class="board-note" :class="{ 'is-ok': finished }">{{ note }}</p>
         </div>
@@ -225,8 +386,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="actions">
-      <button type="button" class="btn btn-primary" @click="play">读一读</button>
-      <button type="button" class="btn" :disabled="missing || tracing" @click="animate">笔顺动画</button>
+      <button type="button" class="btn btn-primary" :disabled="missing || tracing || animating" @click="animate">笔顺动画</button>
       <button type="button" class="btn" :class="{ 'is-on': tracing }" :disabled="missing" @click="tracing ? stopTracing() : startTracing()">
         {{ tracing ? '退出描红' : '描红练习' }}
       </button>
@@ -238,10 +398,20 @@ onBeforeUnmount(() => {
         class="mark-btn is-known"
         :class="{ 'is-on': detail.known }"
         :disabled="busy"
-        :title="detail.known ? '已经标记为认识，点这里取消' : '孩子已经认识这个字了？点这里标记'"
+        :title="detail.known ? '已经标记为会读，点这里取消' : '孩子已经会读这个字了？点这里标记'"
         @click="toggleKnown"
       >
-        {{ detail.known ? '已认识' : '认识' }}
+        {{ detail.known ? '已会读' : '会读' }}
+      </button>
+      <button
+        type="button"
+        class="mark-btn is-written"
+        :class="{ 'is-on': detail.written }"
+        :disabled="busy"
+        :title="detail.written ? '已经标记为会写，点这里取消' : '孩子已经会写这个字了？点这里标记'"
+        @click="toggleWritten"
+      >
+        {{ detail.written ? '已会写' : '会写' }}
       </button>
       <button
         type="button"
@@ -251,7 +421,7 @@ onBeforeUnmount(() => {
         :title="detail.inWrongBook ? '连续答对 3 次会自动移出错题本，点这里可以手动移出' : '这个字有点难？点这里加入错题本'"
         @click="toggleWrong"
       >
-        {{ detail.inWrongBook ? `错题本 · 答对 ${detail.correctStreak} / ${REQUIRED_STREAK}` : '加入错题本' }}
+        {{ detail.inWrongBook ? `错题 ${detail.correctStreak}/${REQUIRED_STREAK}` : '加入错题本' }}
       </button>
     </div>
 
@@ -291,7 +461,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <footer class="card-foot">
+    <footer v-if="showPager" class="card-foot">
       <button type="button" class="btn" :disabled="position <= 1" @click="emit('step', -1)">上一个</button>
       <span class="card-count">
         {{ position }} / {{ total }}<span class="key-hint">（键盘 ← → 切换）</span>
@@ -306,16 +476,21 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /*
- * 字卡铺满屏幕剩余的高度：田字格所在的行是唯一会伸缩的行，格子的大小跟着这一行的高度走，
- * 其余各行按内容定高度。手机和竖屏的平板从上到下排成一列，宽屏时左边是田字格，右边是其余内容。
+ * 字卡高度等于学字页可用高度。上方是拼音/出处，中间留一行空白，下面所有操作区贴住字卡底部；
+ * 田字格只按宽度和视口高度取一个上限，不再随剩余空间长高，屏幕再高也只是中间留白更多。
  */
 .char-card {
+  --pager-row: auto;
+  --board-size: min(320px, 30dvh);
   display: grid;
+  height: 100%;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto minmax(140px, 1fr) auto auto auto auto auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto auto var(--pager-row);
   grid-template-areas:
     'info info'
+    'where where'
     'board board'
+    'spacer spacer'
     'actions actions'
     'marks marks'
     'words words'
@@ -323,6 +498,11 @@ onBeforeUnmount(() => {
     'foot foot';
   gap: 6px;
   padding: 12px;
+}
+
+/* 手机菜单里隐藏翻页行时，网格最后一行收成 0，底部最后一项变成例句 */
+.char-card.no-pager {
+  --pager-row: 0px;
 }
 
 .card-head {
@@ -334,12 +514,14 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-/* 这个字在哪一课、上次什么时候学的：手机上单独占一行，宽屏时跟在拼音后面 */
+/* 这个字在哪一课、上次什么时候学的：所有屏幕宽度下都单独占一行 */
 .where {
+  grid-area: where;
   display: flex;
-  flex: 1 0 100%;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0 10px;
+  min-width: 0;
   margin: 0;
   font-size: 13px;
   line-height: 1.4;
@@ -357,6 +539,37 @@ onBeforeUnmount(() => {
 .where-last {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+/* 拼音开关和朗读按钮放在标题行，默认只有两个小按钮，不占太多高度 */
+.pinyin-toggle {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pinyin-toggle.is-on {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.sound-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--accent);
 }
 
 .pinyin-big {
@@ -407,21 +620,18 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-/* 田字格的大小由这个盒子剩余的宽度和高度决定 */
+/* 田字格按上限尺寸显示，多出来的高度交给中间的留白行 */
 .board-box {
   display: grid;
   place-items: center;
   width: 100%;
-  height: 100%;
-  container-type: size;
 }
 
 .board {
   position: relative;
   display: grid;
   place-items: center;
-  width: 100%;
-  max-width: 360px;
+  width: min(100%, var(--board-size));
   aspect-ratio: 1;
   padding: 8px;
   border: 2px solid var(--grid-line);
@@ -430,13 +640,6 @@ onBeforeUnmount(() => {
     linear-gradient(to right, transparent calc(50% - 0.5px), var(--grid-line) calc(50% - 0.5px), var(--grid-line) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
     linear-gradient(to bottom, transparent calc(50% - 0.5px), var(--grid-line) calc(50% - 0.5px), var(--grid-line) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
     #fffdf8;
-}
-
-@supports (width: 1cqh) {
-  .board {
-    width: min(100cqw, 100cqh, 460px);
-    max-width: none;
-  }
 }
 
 /*
@@ -456,6 +659,30 @@ onBeforeUnmount(() => {
   display: block;
   max-width: 100%;
   max-height: 100%;
+}
+
+/* 笔顺编号盖在字帖上方，不参与触摸；播放时逐笔出现，播完后保留整套编号 */
+.stroke-numbers {
+  position: absolute;
+  inset: 8px;
+  pointer-events: none;
+}
+
+.stroke-number {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--amber);
+  border-radius: 50%;
+  background: rgba(255, 253, 248, 0.94);
+  box-shadow: 0 1px 3px rgba(31, 35, 40, 0.14);
+  color: var(--amber);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  transform: translate(-50%, -50%);
 }
 
 .board-fallback {
@@ -501,7 +728,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-/* 两个标记按钮：左边“认识”（绿色），右边“加入错题本”（黄色） */
+/* 三个标记按钮：会读（绿色）、会写（蓝色）、加入错题本（黄色） */
 .marks {
   grid-area: marks;
   display: flex;
@@ -530,6 +757,11 @@ onBeforeUnmount(() => {
   color: var(--green);
 }
 
+.mark-btn.is-written {
+  border-color: #8fb6f5;
+  color: var(--accent);
+}
+
 .mark-btn.is-wrong {
   border-color: #d5b21a;
   color: var(--amber);
@@ -542,6 +774,10 @@ onBeforeUnmount(() => {
 
 .mark-btn.is-known.is-on {
   background: var(--green-soft);
+}
+
+.mark-btn.is-written.is-on {
+  background: var(--accent-soft);
 }
 
 .mark-btn.is-wrong.is-on {
@@ -679,11 +915,17 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 手机上每行之间的间距更紧一些，田字格最小 120 像素，把位置让给课文、词语和例句 */
+/* 手机屏幕窄，田字格上限也小一些，给词语和例句留出空间 */
 @media (max-width: 639px) {
   .char-card {
-    grid-template-rows: auto minmax(120px, 1fr) auto auto auto auto auto;
+    --board-size: min(240px, 30dvh);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto auto var(--pager-row);
     gap: 4px;
+  }
+
+  /* 手机上的“编辑”移到学字页菜单里，标题行不再显示 */
+  .card-edit {
+    display: none;
   }
 
   /* 手机上“词语”两个字放在词语的左边，放不下时再回到上面一行 */
@@ -700,7 +942,14 @@ onBeforeUnmount(() => {
   }
 
   .mark-btn {
-    padding: 4px 10px;
+    padding: 4px 6px;
+    font-size: 13px;
+  }
+
+  .stroke-number {
+    width: 19px;
+    height: 19px;
+    font-size: 11px;
   }
 }
 
@@ -717,28 +966,24 @@ onBeforeUnmount(() => {
 }
 
 /*
- * 宽屏（电脑、横屏的平板）：左边从上到下是田字格、三个按钮和词语，右边是拼音、出处和例句，
- * 下面一行是“认识”和“加入错题本”。田字格占满右边各行加起来的高度，屏幕矮时它跟着变小。
+ * 宽屏（电脑、横屏的平板）：左上角是田字格和标题、出处、例句，中间留白，
+ * 下方的标记、笔顺按钮、词语和翻页行贴住字卡底部。
  */
 @media (min-width: 900px), (min-width: 640px) and (min-aspect-ratio: 1/1) {
   .char-card {
     grid-template-columns: min(46%, 460px) minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto var(--pager-row);
     grid-template-areas:
       'board info'
+      'board where'
       'board sentences'
-      'board .'
-      'board marks'
+      '.     .'
+      '.     marks'
       'actions actions'
       'words words'
       'foot foot';
     gap: 6px 12px;
     padding: 12px 16px;
-  }
-
-  /* 宽屏时出处直接跟在拼音和标记后面，少占一行 */
-  .where {
-    flex: 1 1 auto;
   }
 
   /* 宽屏时两个标记按钮不用拉满整行 */
@@ -747,8 +992,9 @@ onBeforeUnmount(() => {
   }
 
   .mark-btn {
-    flex: 0 1 200px;
-    min-width: 150px;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 180px;
   }
 
   /* 宽屏时“词语”两个字放在词语的左边，少占一行 */

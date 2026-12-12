@@ -41,6 +41,7 @@ frontend/src/
   components/CharGrid.vue       字库和测验里的字块
   components/QuizStroke.vue     测验里的描红题
   scope.ts                      学习范围（整册、单元、课文）和字所在的课文
+  ui.ts                         手机上学字页菜单的开关状态（App.vue 与 StudyView.vue 共用）
   quiz.ts、pinyin.ts、speech.ts、time.ts
   views/                        各页面
   style.css                     全局样式和字体
@@ -55,7 +56,7 @@ wwwroot/                        前端构建产物，不要手改
 | `GET/POST /api/learners` | 孩子档案 |
 | `GET /api/books`、`GET /api/books/{bookId}` | 册、单元、课文和生字（带 `learnerId`） |
 | `GET /api/chars/{char}`、`PUT /api/chars/{char}` | 字的详情；修改拼音、词语、例句 |
-| `PUT /api/learners/{id}/chars/{char}` | 标记是否认识（`{ known }`） |
+| `PUT /api/learners/{id}/chars/{char}` | 标记会读/会写（`{ known }`、`{ written }`，可单独提交） |
 | `PUT /api/learners/{id}/study` | 上报一次学习（开始时间、停留秒数） |
 | `GET /api/learners/{id}/study-logs` | 最近 500 条学习记录 |
 | `POST /api/learners/{id}/answers` | 测验作答，答错进错题本 |
@@ -70,7 +71,7 @@ wwwroot/                        前端构建产物，不要手改
 - **这是用户的真实数据**，里面有孩子的学习记录。改表结构前先备份到系统临时目录；测试时新建一个临时孩子档案，测完删除，不要动用户自己的档案。
 - 表结构在 `Data/AppDb.cs` 里。新增列用 `AddColumnIfMissing`，让旧数据库启动时自动补列。
 - `study_log` 的开始时间存 UTC（ISO 8601），显示时在前端转成本地时间（`frontend/src/time.ts`）。
-- `char_status.status` 的值是 `learned`（认识）或 `new`，接口字段叫 `known`。界面上统一说“认识 / 已认识”，不要写“已学会”。
+- `char_status.status` 的值是 `learned`（会读）或 `new`，接口字段叫 `known`；`char_status.can_write` 为 1 表示会写，接口字段叫 `written`。两项互不联动。界面上说“会读 / 已会读”“会写 / 已会写”，不要写“认识 / 已认识”。
 
 ## 生字表
 
@@ -83,11 +84,23 @@ wwwroot/                        前端构建产物，不要手改
 ## 界面约定
 
 - 学字页一次只显示一张字卡，不放生字列表；生字列表在字库页。
-- 学字页整页高度等于屏幕高度（`App.vue` 的 `.is-fit`），字卡占满剩余空间，不要出现滚动条。田字格的大小随剩余高度变化。改了字卡布局后，至少在 1280×720、1366×657、1280×600、768×1024、390×844、360×740 下检查没有纵向和横向滚动条。
+- 字库页 (`CharLibraryView.vue`) 的范围是多选：字段 `scopeIds` 是字符串数组，复选框里“整册”(`all`) 与其他范围互斥；`scope.ts` 的 `scopeCharsMulti()` 合并多个范围的字并去重（会写优先），空选集返回空列表。从学字页带过来的 `?scope=` 单值作为初始选中项；换课本时重置为整册。点字回学字页时按 `lessonOf()` 定位到所在课文（学字页的范围仍是单选）。
+- 字库筛选是三个独立开关：会读（全部/会/不会）、会写（全部/会/不会）、只看错题本，三者同时生效。用 `CharEntry.known` / `written` 和 `store.wrongChars` 判断，不要改成原来的一维单选按钮。
+- 限时学习任务：`/task` 配置 → `/task/run` 运行 → `/task/result` 结果，三个页面 + `taskSession.ts`。任务结果按用户要求**不入库**，只存在 localStorage `jett.task` 里（刷新可恢复、可“再来一轮”），但任务里每张字卡仍走 `storeActions.recordStudy()` 写 `study_log`，所以学习记录页能看到。运行页的倒计时和每字停留都只累计前台可见时间（`visibilityState === 'visible'`），切后台暂停；满 3 秒记一次学习、每 15 秒补记，和学字页一致。配置页的自定义分钟数用 `type=number` + `v-model`，Vue 会把值转成 number，`effectiveMinutes` 里必须先 `String(...)` 再 trim，否则输入数字时 `.trim()` 会抛错整页崩溃。
+- 学字页整页高度等于屏幕高度（`App.vue` 的 `.is-fit`），字卡高度也设为 100%，不要出现滚动条。字卡内部上下分布：顶部是拼音/出处，中间是一行 `1fr` 空白，底部是笔顺按钮、标记、词语、例句、翻页行。田字格按 `min(320px, 30dvh)`（手机 `min(240px, 30dvh)`）取上限，不再随剩余高度撑大。改了字卡布局后，至少在 1920×1080、1280×720、1366×657、1280×600、768×1024、390×844、360×740 下检查没有纵向和横向滚动条，且底部内容贴住字卡下缘。
 - `CharCard.vue` 的笔顺图绝对定位在田字格里。hanzi-writer 每次绘制都会追加一张新图，所以 `mount()` 前必须先清空格子，否则改变窗口大小后字会溢出田字格。改动后要多次改变窗口大小，确认田字格始终是正方形。
+- 笔顺动画用 `animateStroke()` 逐笔播放，每写完一笔显示一个编号（`.stroke-number` 覆盖层），播完后保留整套编号，换字、描红或重新挂载时清空。编号坐标来自笔顺 JSON 的 `medians`，用 `HanziWriter.getScalingTransform()` 换算，数据坐标的 y 轴朝上；数据基准是 x:0~1024、y:-124~900，中心 y 取 388。不要改后端数据格式。
 - 拼音使用 `style.css` 里的 `--pinyin` 字体栈，不能换成 Georgia 等缺少带调字母的字体，否则第三声的声调符号会错位。
 - 键盘 ← → 切换上一个、下一个；编辑面板打开时不切换；下拉框选完后要自动移开焦点，否则方向键会改下拉框的选项。
-- 学习次数：在一张字卡上停留满 3 秒记一次，切到后台的时间不算。
+- 手机上学字时，左右滑动切换上一个、下一个（`StudyView.vue` 的 touch 事件，横向位移至少 50px 且大于纵向位移）；描红中、编辑中、手势起点在按钮/下拉框/田字格上时不切换。`CharCard.vue` 通过 `tracing` 事件通知外层。
+- 手机上学字时导航和选择区默认收起，顶部只留一个“菜单”按钮；开关状态在 `frontend/src/ui.ts` 里共用，点导航、改范围或点空白处自动收起。
+- 拼音默认不显示，点“显示拼音”切换；开关存在 localStorage 的 `jett.showPinyin` 里，同一页面换字卡后仍然保留。标题行的喇叭按钮朗读这个字的读音；不要恢复已经删掉的“读一读”按钮。
+- 单元和课文信息（`.where`）是字卡网格里固定独立的一行，所有屏幕宽度下都不能和拼音、 badges 挤在同一行。
+- 字卡上有三个标记按钮：会读（绿色）、会写（蓝色）、加入错题本（黄色）；手机上字号缩小也能放得下。会读和会写互不联动，取消会写不会取消会读。错题本按钮激活时显示“错题 N/3”，避免手机上文字过长。
+- 切换生字（滑动、键盘、按钮）用 Vue `Transition` 做约 250~270ms 的交叉滑动：旧卡滑出的同时新卡从另一侧滑入，不再是 out-in 的先后动画。字卡绝对定位在 `.study-stage` 里，跟手靠直接改 CSS 变量 `--drag-x`（拖动时 `.is-dragging` 关掉过渡），松手过阈值时把 `--leave-from` 写成当前偏移、旧卡接着滑出；不够 50px 则平滑弹回。`study-stage` 禁止横向滚动，`prefers-reduced-motion` 下关闭动画。移动端验证要覆盖拖动中间帧和松手后的两张卡。
+- 手机菜单里还有“编辑这个字”和“隐藏/显示翻页”。字卡标题行的“编辑”按钮在 639px 以下隐藏，编辑统一从菜单进入。翻页显隐存在 localStorage 的 `jett.pagerVisible`（默认显示）；隐藏的只是按钮，滑动和键盘切换仍然有效，随机学习的“重新打乱”按钮仍在菜单里。
+- 字卡数据预读：`StudyView.vue` 在当前字加载完后，用 `requestIdleCallback` 预读当前学习序列里的上一个和下一个字。`store.ts` 里按 `learnerId:char` 缓存字详情（最近使用，上限 60 个），`strokeCache.ts` 缓存笔顺 JSON，`CharCard.vue` 和 `QuizStroke.vue` 共用。翻页命中缓存直接显示，不进入加载态；预读失败静默忽略。
+- 缓存一致性：切换孩子或重新导入教材要清空缓存（`loadLearnerData()` / `clearStrokeCache()`）；会读、会写、错题本、学习次数和编辑保存后要同步更新对应字的缓存（`updateCachedDetail()` / `patchChar()`）。改缓存逻辑后要验证翻走再翻回显示的是最新状态。
 
 ## 验证改动
 

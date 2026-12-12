@@ -12,6 +12,9 @@ const router = createRouter({
     { path: '/quiz', name: 'quiz', component: () => import('./views/QuizView.vue') },
     { path: '/wrongbook', name: 'wrongbook', component: () => import('./views/WrongBookView.vue') },
     { path: '/history', name: 'history', component: () => import('./views/HistoryView.vue') },
+    { path: '/task', name: 'task', component: () => import('./views/TaskSetupView.vue') },
+    { path: '/task/run', name: 'task-run', component: () => import('./views/TaskRunView.vue') },
+    { path: '/task/result', name: 'task-result', component: () => import('./views/TaskResultView.vue') },
     { path: '/settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
   ],
 })

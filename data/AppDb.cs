@@ -64,6 +64,7 @@ public sealed class AppDb(IWebHostEnvironment env)
             status TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             study_count INTEGER NOT NULL DEFAULT 0,
+            can_write INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (learner_id, char)
         )
         """,
@@ -156,6 +157,7 @@ public sealed class AppDb(IWebHostEnvironment env)
         // 旧版数据库缺的列在这里补上
         AddColumnIfMissing(connection, "chars", "words", "TEXT NOT NULL DEFAULT '[]'");
         AddColumnIfMissing(connection, "char_status", "study_count", "INTEGER NOT NULL DEFAULT 0");
+        AddColumnIfMissing(connection, "char_status", "can_write", "INTEGER NOT NULL DEFAULT 0");
 
         // “学习中”这个状态已经不用了，改成“还没认识”
         using (var cleanup = connection.CreateCommand())

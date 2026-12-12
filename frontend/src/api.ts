@@ -59,11 +59,15 @@ export function saveChar(
   return request(`/api/chars/${encodeURIComponent(char)}`, { method: 'PUT', body: JSON.stringify(data) })
 }
 
-/** 标记孩子是否认识这个字。 */
-export function setCharKnown(learnerId: number, char: string, known: boolean): Promise<void> {
+/** 标记孩子是否会读、是否会写这个字；两项可以单独提交，互不联动。 */
+export function setCharMark(
+  learnerId: number,
+  char: string,
+  mark: { known?: boolean; written?: boolean },
+): Promise<{ known: boolean; written: boolean }> {
   return request(`/api/learners/${learnerId}/chars/${encodeURIComponent(char)}`, {
     method: 'PUT',
-    body: JSON.stringify({ known }),
+    body: JSON.stringify(mark),
   })
 }
 

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { addLearner, fetchMeta, importTextbook } from '../api'
 import { store, storeActions } from '../store'
+import { clearStrokeCache } from '../strokeCache'
 import type { AppMeta } from '../types'
 
 const newName = ref('')
@@ -51,6 +52,7 @@ async function importSource(): Promise<void> {
   importMessage.value = ''
   try {
     const stats = await importTextbook()
+    clearStrokeCache()
     await storeActions.load()
     meta.value = await fetchMeta()
     importMessage.value = `导入完成：${stats.bookCount} 册课本，${stats.lessonCount} 篇课文，${stats.charCount} 个生字，其中 ${stats.writeCount} 个要求会写。`

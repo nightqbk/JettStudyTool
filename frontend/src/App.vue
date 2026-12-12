@@ -1,16 +1,25 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { addLearner } from './api'
 import { currentLearner, store, storeActions } from './store'
+import { studyMenuOpen } from './ui'
 
 const route = useRoute()
 const learner = currentLearner
 const switching = ref(false)
 
+// 点了导航里的任何一项就收起手机上的菜单
+watch(
+  () => route.fullPath,
+  () => {
+    studyMenuOpen.value = false
+  },
+)
+
 const learnerName = computed(() => learner.value?.name ?? '请先添加孩子')
-/** 学字页的整页高度固定为屏幕高度，字卡占满剩余空间，不出现滚动条 */
-const fitScreen = computed(() => route.name === 'study')
+/** 学字页和限时任务运行页整页高度固定为屏幕高度，字卡占满剩余空间，不出现滚动条 */
+const fitScreen = computed(() => route.name === 'study' || route.name === 'task-run')
 
 async function onSwitch(event: Event): Promise<void> {
   const select = event.target as HTMLSelectElement
@@ -28,7 +37,8 @@ async function onSwitch(event: Event): Promise<void> {
 </script>
 
 <template>
-  <div class="app" :class="{ 'is-fit': fitScreen }">
+  <div class="app" :class="{ 'is-fit': fitScreen, 'is-study': fitScreen, 'is-menu-open': fitScreen && studyMenuOpen }">
+    <div v-if="fitScreen && studyMenuOpen" class="menu-backdrop" aria-hidden="true" @click="studyMenuOpen = false"></div>
     <header class="app-bar">
       <RouterLink to="/" class="brand">
         <span class="brand-mark" aria-hidden="true">字</span>
@@ -42,6 +52,7 @@ async function onSwitch(event: Event): Promise<void> {
           错题本<span v-if="store.wrongChars.length" class="app-nav-count">{{ store.wrongChars.length }}</span>
         </RouterLink>
         <RouterLink to="/history" class="app-nav-link" :class="{ 'is-active': route.name === 'history' }">记录</RouterLink>
+        <RouterLink to="/task" class="app-nav-link" :class="{ 'is-active': ['task', 'task-run', 'task-result'].includes(String(route.name)) }">任务</RouterLink>
         <RouterLink to="/settings" class="app-nav-link" :class="{ 'is-active': route.name === 'settings' }">设置</RouterLink>
       </nav>
       <label class="learner-switch">
@@ -51,6 +62,15 @@ async function onSwitch(event: Event): Promise<void> {
           <option v-for="item in store.learners" :key="item.id" :value="item.id">{{ item.name }}</option>
         </select>
       </label>
+      <button
+        v-if="fitScreen"
+        type="button"
+        class="menu-toggle"
+        :aria-expanded="studyMenuOpen"
+        @click="studyMenuOpen = !studyMenuOpen"
+      >
+        {{ studyMenuOpen ? '收起' : '菜单' }}
+      </button>
     </header>
 
     <main class="app-main">
@@ -150,6 +170,25 @@ async function onSwitch(event: Event): Promise<void> {
   font-size: 15px;
 }
 
+/* 学字页手机上的菜单开关，默认隐藏（只在窄屏显示） */
+.menu-toggle {
+  display: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgba(31, 35, 40, 0.28);
+}
+
 .app-main {
   flex: 1;
   width: 100%;
@@ -207,6 +246,43 @@ async function onSwitch(event: Event): Promise<void> {
   }
 
   .learner-switch {
+    display: none;
+  }
+
+  /* 学字时先收起导航和选择项，让出空间给字卡；点“菜单”再展开 */
+  .app.is-study .app-nav,
+  .app.is-study .learner-switch {
+    display: none;
+  }
+
+  .app.is-study .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    margin-left: auto;
+  }
+
+  .app.is-study.is-menu-open .app-bar {
+    z-index: 30;
+    flex-wrap: wrap;
+    box-shadow: 0 6px 18px rgba(31, 35, 40, 0.14);
+  }
+
+  .app.is-study.is-menu-open .app-nav {
+    display: flex;
+    order: 2;
+    width: 100%;
+    flex-wrap: wrap;
+    margin-right: 0;
+  }
+
+  .app.is-study.is-menu-open .learner-switch {
+    display: block;
+    order: 3;
+  }
+}
+
+@media (min-width: 641px) {
+  .menu-backdrop {
     display: none;
   }
 }
