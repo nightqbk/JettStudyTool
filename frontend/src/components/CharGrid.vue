@@ -33,7 +33,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 <style scoped>
 .char-grid {
   display: flex;
-  gap: 8px;
+  gap: var(--space-3);
   overflow-x: auto;
   padding: 8px 2px 8px 6px;
   -webkit-overflow-scrolling: touch;
@@ -43,7 +43,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 .char-grid.is-wrap {
   display: grid;
   grid-template-columns: repeat(auto-fill, 64px);
-  gap: 8px;
+  gap: var(--space-3);
   overflow: visible;
 }
 
@@ -63,7 +63,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 }
 
 .char-chip:hover {
-  border-color: #cfc8b8;
+  border-color: var(--line-hover);
 }
 
 .char-chip.is-active {
@@ -72,14 +72,14 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
 }
 
 .char-chip-pinyin {
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.2;
   color: var(--muted);
 }
 
 .char-chip-char {
   font-family: var(--kai);
-  font-size: 32px;
+  font-size: var(--fs-32);
   line-height: 1.15;
 }
 
@@ -93,9 +93,9 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
   height: 20px;
   border-radius: 50%;
   background: var(--amber);
-  color: #fff;
+  color: var(--on-accent);
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   line-height: 1;
 }
@@ -105,7 +105,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
   padding: 0 6px;
   border-radius: 999px;
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-weight: 600;
   line-height: 16px;
 }
@@ -149,7 +149,7 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
   .char-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, 64px);
-    gap: 8px;
+    gap: var(--space-3);
     overflow: visible;
   }
 }

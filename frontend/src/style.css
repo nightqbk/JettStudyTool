@@ -1,24 +1,118 @@
+/*
+ * 全站设计 token（Design System 的单一来源）。
+ * 统一规则见项目根目录 DESIGN_SYSTEM.md；改这里之前先读那份文档。
+ * 命名约定：--语义 用于颜色/用途，--fs-<数值> 与 --space-<序号> 等价保留现有档位，
+ * 数值命名是为了 1:1 保留历史外观；新界面请优先用文档里的推荐档位。
+ */
 :root {
+  /* 颜色 · 基础 */
   --bg: #f6f4ef;
   --card: #ffffff;
   --ink: #1f2328;
   --muted: #6b7280;
   --line: #e3ded3;
+  --line-hover: #cfc8b8;
+
+  /* 颜色 · 语义：主操作 / 成功(会写) / 信息(会读) / 注意(错题) */
   --accent: #c84b31;
+  --accent-strong: #b23f28;
   --accent-soft: #fbe9e4;
   --on-accent: #ffffff;
-  --amber: #a16207;
-  --amber-soft: #fdf3dc;
+
   --green: #2f855a;
   --green-soft: #e3f4ea;
+  --green-line: #7cc09a;
+
   /* 会读状态用蓝色，和会写的绿色区分开 */
   --read: #2b6cb0;
   --read-soft: #e7f0fa;
+  --read-line: #8fb6f5;
+
+  --amber: #a16207;
+  --amber-soft: #fdf3dc;
+  --amber-line: #d5b21a;
+
+  --danger: #c0392b;
   --mark: #fff1b8;
+
+  /* 颜色 · 表面 */
+  --surface: #fbfaf7;
+  --input-bg: #fcfbf8;
+  --chip-bg: #f1eee6;
+  --paper: #fffdf8;
+  --paper-glass: rgba(255, 253, 248, 0.94);
+  --bg-glass: rgba(246, 244, 239, 0.92);
+  --scrim: rgba(31, 35, 40, 0.28);
+  --scrim-strong: rgba(31, 35, 40, 0.35);
+
+  /* 颜色 · 田字格与笔顺（笔顺绘制在 JS 里读这些 token，见 theme.ts） */
   --grid-line: #e08a7a;
   --outline: #d8d1c3;
-  --radius: 14px;
+  --trace-highlight: #f0b429;
+  --trace-draw: #2f6feb;
+
+  /* 阴影 */
   --shadow: 0 1px 2px rgba(31, 35, 40, 0.06), 0 6px 20px rgba(31, 35, 40, 0.06);
+  --shadow-soft: 0 1px 3px rgba(31, 35, 40, 0.14);
+  --shadow-note: 0 1px 4px rgba(31, 35, 40, 0.12);
+  --shadow-pop: 0 4px 12px rgba(31, 35, 40, 0.14);
+  --shadow-menu: 0 6px 18px rgba(31, 35, 40, 0.14);
+
+  /* 圆角 */
+  --radius: 14px;
+  --radius-pill: 999px;
+  --radius-lg: 12px;
+  --radius-md: 10px;
+  --radius-sm: 8px;
+  --radius-xs: 6px;
+  --radius-mini: 4px;
+
+  /* 间距 */
+  --space-1: 4px;
+  --space-2: 6px;
+  --space-3: 8px;
+  --space-4: 10px;
+  --space-5: 12px;
+  --space-6: 14px;
+  --space-7: 16px;
+  --space-8: 20px;
+  --space-9: 24px;
+
+  /* 字号（等价档位，新界面优先用 --fs-14/16/20/24/32） */
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-15: 15px;
+  --fs-16: 16px;
+  --fs-17: 17px;
+  --fs-18: 18px;
+  --fs-19: 19px;
+  --fs-20: 20px;
+  --fs-22: 22px;
+  --fs-24: 24px;
+  --fs-26: 26px;
+  --fs-28: 28px;
+  --fs-30: 30px;
+  --fs-32: 32px;
+  --fs-44: 44px;
+  --fs-48: 48px;
+  --fs-64: 64px;
+  --fs-120: 120px;
+
+  /* 触摸目标高度 */
+  --tap-sm: 34px;
+  --tap-md: 40px;
+  --tap-lg: 44px;
+  --tap-xl: 50px;
+
+  /* 动效 */
+  --motion-fast: 150ms;
+  --motion-base: 260ms;
+  --ease-slide: cubic-bezier(0.25, 0.8, 0.3, 1);
+
+  /* 字体 */
+  --font-ui: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --kai: 'Kaiti SC', 'STKaiti', 'KaiTi', '楷体', 'Noto Serif CJK SC', 'Source Han Serif SC', serif;
   /* 带声调的拼音需要字体自带 ǎ ǐ ǒ ǔ 这类字符，否则声调符号会错位 */
   --pinyin: 'Times New Roman', 'Noto Serif', 'Songti SC', SimSun, serif;
@@ -38,7 +132,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
-  font-size: 16px;
+  font-size: var(--fs-16);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -67,21 +161,21 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 44px;
+  gap: var(--space-2);
+  min-height: var(--tap-lg);
   padding: 0 18px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--card);
   color: var(--ink);
-  font-size: 16px;
+  font-size: var(--fs-16);
   font-weight: 500;
   transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
 }
 
 .btn:hover:not(:disabled) {
-  border-color: #cfc8b8;
-  background: #fbfaf7;
+  border-color: var(--line-hover);
+  background: var(--surface);
 }
 
 .btn:active:not(:disabled) {
@@ -100,8 +194,8 @@ button {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #b23f28;
-  border-color: #b23f28;
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
 }
 
 .btn.is-on {
@@ -113,7 +207,7 @@ button {
 .btn-icon {
   width: 44px;
   padding: 0;
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 
 .sr-only {
@@ -127,12 +221,12 @@ button {
 
 .book-label,
 .book-select {
-  font-size: 16px;
+  font-size: var(--fs-16);
   font-weight: 600;
 }
 
 .book-select {
-  min-height: 40px;
+  min-height: var(--tap-md);
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 10px;

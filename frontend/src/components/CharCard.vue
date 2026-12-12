@@ -6,6 +6,7 @@ import { REQUIRED_STREAK } from '../quiz'
 import { speak } from '../speech'
 import { store, storeActions } from '../store'
 import { cachedStroke, loadStroke } from '../strokeCache'
+import { strokeColors } from '../theme'
 import { formatDayTime } from '../time'
 import type { CharDetail, CharLevel } from '../types'
 import CharEditor from './CharEditor.vue'
@@ -161,10 +162,7 @@ function mount(): void {
     width: size,
     height: size,
     padding,
-    strokeColor: '#1f2328',
-    outlineColor: '#d8d1c3',
-    highlightColor: '#f0b429',
-    drawingColor: '#2f6feb',
+    ...strokeColors(),
     drawingWidth: Math.round(size * 0.014),
     showCharacter: true,
     showOutline: true,
@@ -496,7 +494,7 @@ onBeforeUnmount(() => {
     'words words'
     'sentences sentences'
     'foot foot';
-  gap: 6px;
+  gap: var(--space-2);
   padding: 12px;
 }
 
@@ -510,7 +508,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 8px;
+  gap: var(--space-2) var(--space-3);
   min-width: 0;
 }
 
@@ -523,7 +521,7 @@ onBeforeUnmount(() => {
   gap: 0 10px;
   min-width: 0;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-13);
   line-height: 1.4;
   color: var(--muted);
 }
@@ -543,12 +541,12 @@ onBeforeUnmount(() => {
 
 /* 拼音开关和朗读按钮放在标题行，默认只有两个小按钮，不占太多高度 */
 .pinyin-toggle {
-  min-height: 34px;
+  min-height: var(--tap-sm);
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: transparent;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -574,7 +572,7 @@ onBeforeUnmount(() => {
 
 .pinyin-big {
   font-family: var(--pinyin);
-  font-size: 26px;
+  font-size: var(--fs-26);
   line-height: 1.15;
   font-weight: 600;
   white-space: nowrap;
@@ -585,7 +583,7 @@ onBeforeUnmount(() => {
   display: inline-block;
   padding: 2px 10px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
   line-height: 1.6;
   white-space: nowrap;
@@ -602,15 +600,15 @@ onBeforeUnmount(() => {
 }
 
 .study-count {
-  background: #f1eee6;
+  background: var(--chip-bg);
   color: var(--muted);
 }
 
 .card-edit {
-  min-height: 34px;
+  min-height: var(--tap-sm);
   margin-left: auto;
   padding: 0 14px;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .board-wrap {
@@ -639,7 +637,7 @@ onBeforeUnmount(() => {
   background:
     linear-gradient(to right, transparent calc(50% - 0.5px), var(--grid-line) calc(50% - 0.5px), var(--grid-line) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
     linear-gradient(to bottom, transparent calc(50% - 0.5px), var(--grid-line) calc(50% - 0.5px), var(--grid-line) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
-    #fffdf8;
+    var(--paper);
 }
 
 /*
@@ -676,10 +674,10 @@ onBeforeUnmount(() => {
   height: 22px;
   border: 1.5px solid var(--amber);
   border-radius: 50%;
-  background: rgba(255, 253, 248, 0.94);
-  box-shadow: 0 1px 3px rgba(31, 35, 40, 0.14);
+  background: var(--paper-glass);
+  box-shadow: var(--shadow-soft);
   color: var(--amber);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
   line-height: 1;
   transform: translate(-50%, -50%);
@@ -687,7 +685,7 @@ onBeforeUnmount(() => {
 
 .board-fallback {
   font-family: var(--kai);
-  font-size: 120px;
+  font-size: var(--fs-120);
   line-height: 1;
 }
 
@@ -699,9 +697,9 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 2px 10px;
   border-radius: 999px;
-  background: rgba(255, 253, 248, 0.94);
-  box-shadow: 0 1px 4px rgba(31, 35, 40, 0.12);
-  font-size: 13px;
+  background: var(--paper-glass);
+  box-shadow: var(--shadow-note);
+  font-size: var(--fs-13);
   color: var(--muted);
   white-space: nowrap;
   transform: translateX(-50%);
@@ -716,34 +714,34 @@ onBeforeUnmount(() => {
 .actions {
   grid-area: actions;
   display: flex;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .actions .btn {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 40px;
+  min-height: var(--tap-md);
   padding: 0 10px;
-  font-size: 15px;
+  font-size: var(--fs-15);
   white-space: nowrap;
 }
 
-/* 三个标记按钮：会读（绿色）、会写（蓝色）、加入错题本（黄色） */
+/* 三个标记按钮：会读（蓝色）、会写（绿色）、加入错题本（黄色），和字库/任务的状态点一致 */
 .marks {
   grid-area: marks;
   display: flex;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .mark-btn {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 40px;
+  min-height: var(--tap-md);
   padding: 4px 12px;
   border: 1px dashed var(--line);
   border-radius: 999px;
   background: transparent;
-  font-size: 14px;
+  font-size: var(--fs-14);
   line-height: 1.3;
   white-space: nowrap;
 }
@@ -752,18 +750,19 @@ onBeforeUnmount(() => {
   opacity: 0.6;
 }
 
+/* 会读=蓝、会写=绿：与 CharGrid/TaskSetup 的绿点会写、蓝点会读保持同一套语义 */
 .mark-btn.is-known {
-  border-color: #7cc09a;
-  color: var(--green);
+  border-color: var(--read-line);
+  color: var(--read);
 }
 
 .mark-btn.is-written {
-  border-color: #8fb6f5;
-  color: var(--accent);
+  border-color: var(--green-line);
+  color: var(--green);
 }
 
 .mark-btn.is-wrong {
-  border-color: #d5b21a;
+  border-color: var(--amber-line);
   color: var(--amber);
 }
 
@@ -773,11 +772,11 @@ onBeforeUnmount(() => {
 }
 
 .mark-btn.is-known.is-on {
-  background: var(--green-soft);
+  background: var(--read-soft);
 }
 
 .mark-btn.is-written.is-on {
-  background: var(--accent-soft);
+  background: var(--green-soft);
 }
 
 .mark-btn.is-wrong.is-on {
@@ -786,7 +785,7 @@ onBeforeUnmount(() => {
 
 .section-title {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 500;
   color: var(--muted);
 }
@@ -799,7 +798,7 @@ onBeforeUnmount(() => {
 .word-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .word {
@@ -811,23 +810,23 @@ onBeforeUnmount(() => {
   padding: 3px 10px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fbfaf7;
+  background: var(--surface);
 }
 
 .word:hover {
-  border-color: #cfc8b8;
+  border-color: var(--line-hover);
 }
 
 .word-pinyin {
   font-family: var(--pinyin);
-  font-size: 13px;
+  font-size: var(--fs-13);
   line-height: 1.3;
   color: var(--muted);
 }
 
 .word-text {
   font-family: var(--kai);
-  font-size: 22px;
+  font-size: var(--fs-22);
   line-height: 1.3;
 }
 
@@ -839,23 +838,23 @@ onBeforeUnmount(() => {
 .side-empty {
   margin: 0;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--fs-15);
 }
 
 .sentence {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   margin-bottom: 4px;
   padding: 3px 6px 3px 12px;
   border-radius: 10px;
-  background: #fbfaf7;
+  background: var(--surface);
 }
 
 .sentence-text {
   flex: 1;
   margin: 0;
-  font-size: 19px;
+  font-size: var(--fs-19);
   line-height: 1.5;
   font-family: var(--kai);
 }
@@ -879,19 +878,19 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-5);
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
 
 .card-foot .btn {
-  min-height: 40px;
+  min-height: var(--tap-md);
   padding: 0 16px;
   white-space: nowrap;
 }
 
 .card-count {
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -920,7 +919,7 @@ onBeforeUnmount(() => {
   .char-card {
     --board-size: min(240px, 30dvh);
     grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto auto var(--pager-row);
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   /* 手机上的“编辑”移到学字页菜单里，标题行不再显示 */
@@ -943,25 +942,25 @@ onBeforeUnmount(() => {
 
   .mark-btn {
     padding: 4px 6px;
-    font-size: 13px;
+    font-size: var(--fs-13);
   }
 
   .stroke-number {
     width: 19px;
     height: 19px;
-    font-size: 11px;
+    font-size: var(--fs-11);
   }
 }
 
 @media (min-width: 640px) {
   .pinyin-big {
-    font-size: 32px;
+    font-size: var(--fs-32);
   }
 
   .card-edit {
     min-height: 38px;
     padding: 0 18px;
-    font-size: 15px;
+    font-size: var(--fs-15);
   }
 }
 
@@ -982,7 +981,7 @@ onBeforeUnmount(() => {
       'actions actions'
       'words words'
       'foot foot';
-    gap: 6px 12px;
+    gap: var(--space-2) var(--space-5);
     padding: 12px 16px;
   }
 
@@ -1002,7 +1001,7 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: var(--space-1) var(--space-4);
   }
 
   .words .section-title {

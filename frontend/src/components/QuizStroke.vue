@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import HanziWriter from 'hanzi-writer'
 import { cachedStroke, loadStroke } from '../strokeCache'
+import { strokeColors } from '../theme'
 
 /**
  * 测验里的描红题：在田字格里按笔顺把字写出来。
@@ -31,10 +32,7 @@ function mount(): void {
     width: size,
     height: size,
     padding: Math.round(size * 0.08),
-    strokeColor: '#1f2328',
-    outlineColor: '#d8d1c3',
-    highlightColor: '#f0b429',
-    drawingColor: '#2f6feb',
+    ...strokeColors(),
     drawingWidth: Math.round(size * 0.014),
     showCharacter: false,
     showOutline: true,
@@ -98,7 +96,7 @@ onBeforeUnmount(unmount)
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .stroke-board {
@@ -113,7 +111,7 @@ onBeforeUnmount(unmount)
   background:
     linear-gradient(to right, transparent calc(50% - 0.5px), var(--grid-line) calc(50% - 0.5px), var(--grid-line) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
     linear-gradient(to bottom, transparent calc(50% - 0.5px), var(--grid-line) calc(50% - 0.5px), var(--grid-line) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
-    #fffdf8;
+    var(--paper);
 }
 
 .stroke-target {
@@ -131,13 +129,13 @@ onBeforeUnmount(unmount)
 
 .stroke-fallback {
   font-family: var(--kai);
-  font-size: 120px;
+  font-size: var(--fs-120);
   line-height: 1;
 }
 
 .stroke-note {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-15);
   color: var(--muted);
   text-align: center;
 }

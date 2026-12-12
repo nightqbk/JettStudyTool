@@ -344,7 +344,7 @@ function practiceWrongBook(): void {
 <style scoped>
 .quiz {
   display: grid;
-  gap: 16px;
+  gap: var(--space-7);
   max-width: 720px;
   margin: 0 auto;
 }
@@ -364,14 +364,14 @@ function practiceWrongBook(): void {
 
 .quiz-title {
   margin: 0 0 4px;
-  font-size: 20px;
+  font-size: var(--fs-20);
   font-weight: 600;
 }
 
 .quiz-lead {
   margin: 0 0 16px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--fs-15);
 }
 
 .field {
@@ -384,27 +384,27 @@ function practiceWrongBook(): void {
   display: block;
   margin-bottom: 8px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .field-select {
   width: 100%;
-  min-height: 44px;
+  min-height: var(--tap-lg);
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fcfbf8;
-  font-size: 16px;
+  background: var(--input-bg);
+  font-size: var(--fs-16);
 }
 
 .type-item {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-4);
   padding: 8px 12px;
   border-radius: 10px;
-  background: #fbfaf7;
-  font-size: 16px;
+  background: var(--surface);
+  font-size: var(--fs-16);
   cursor: pointer;
 }
 
@@ -422,15 +422,15 @@ function practiceWrongBook(): void {
 .type-hint {
   display: block;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .count-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   margin-right: 18px;
-  font-size: 16px;
+  font-size: var(--fs-16);
   cursor: pointer;
 }
 
@@ -443,24 +443,24 @@ function practiceWrongBook(): void {
 .quiz-error {
   margin: 0 0 12px;
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .btn-start {
   width: 100%;
-  min-height: 50px;
-  font-size: 18px;
+  min-height: var(--tap-xl);
+  font-size: var(--fs-18);
 }
 
 .play-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-4);
   margin-bottom: 16px;
 }
 
 .play-progress {
-  font-size: 15px;
+  font-size: var(--fs-15);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -470,7 +470,7 @@ function practiceWrongBook(): void {
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 600;
 }
 
@@ -478,7 +478,7 @@ function practiceWrongBook(): void {
   margin-left: auto;
   min-height: 36px;
   padding: 0 14px;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .question {
@@ -489,7 +489,7 @@ function practiceWrongBook(): void {
 
 .prompt {
   margin: 0 0 12px;
-  font-size: 18px;
+  font-size: var(--fs-18);
   font-weight: 500;
   text-align: center;
 }
@@ -498,14 +498,14 @@ function practiceWrongBook(): void {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   margin-bottom: 20px;
   padding: 14px 32px;
   border: 0;
   border-radius: 18px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .listen:active {
@@ -522,7 +522,7 @@ function practiceWrongBook(): void {
 .options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-5);
   width: 100%;
 }
 
@@ -531,12 +531,12 @@ function practiceWrongBook(): void {
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: #fcfbf8;
+  background: var(--input-bg);
   transition: border-color 0.15s, background-color 0.15s, transform 0.1s;
 }
 
 .option:hover {
-  border-color: #cfc8b8;
+  border-color: var(--line-hover);
 }
 
 .option:active {
@@ -545,13 +545,13 @@ function practiceWrongBook(): void {
 
 .option.is-char {
   font-family: var(--kai);
-  font-size: 48px;
+  font-size: var(--fs-48);
   line-height: 1.1;
 }
 
 .option.is-pinyin {
   font-family: var(--pinyin);
-  font-size: 26px;
+  font-size: var(--fs-26);
 }
 
 .option:disabled {
@@ -575,13 +575,13 @@ function practiceWrongBook(): void {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-4);
   margin-top: 4px;
 }
 
 .feedback-title {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--fs-24);
   font-weight: 600;
 }
 
@@ -596,38 +596,38 @@ function practiceWrongBook(): void {
 .feedback-answer {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  gap: var(--space-5);
   margin: 0;
 }
 
 .feedback-char {
   font-family: var(--kai);
-  font-size: 64px;
+  font-size: var(--fs-64);
   line-height: 1.1;
 }
 
 .feedback-pinyin {
   font-family: var(--pinyin);
-  font-size: 26px;
+  font-size: var(--fs-26);
 }
 
 .feedback-note {
   margin: 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-14);
   text-align: center;
 }
 
 .result-score {
   margin: 8px 0 0;
-  font-size: 18px;
+  font-size: var(--fs-18);
   font-weight: 600;
 }
 
 .result-cheer {
   margin: 4px 0 0;
   color: var(--green);
-  font-size: 18px;
+  font-size: var(--fs-18);
   font-weight: 600;
 }
 
@@ -635,9 +635,9 @@ function practiceWrongBook(): void {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
   margin: 12px 0 0;
-  font-size: 15px;
+  font-size: var(--fs-15);
 }
 
 .result-char {
@@ -647,7 +647,7 @@ function practiceWrongBook(): void {
   height: 44px;
   border-radius: 10px;
   font-family: var(--kai);
-  font-size: 28px;
+  font-size: var(--fs-28);
 }
 
 .result-char.is-new {
@@ -663,7 +663,7 @@ function practiceWrongBook(): void {
 .result-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--space-4);
   margin-top: 20px;
 }
 

@@ -140,7 +140,7 @@ async function switchLearner(id: number): Promise<void> {
 <style scoped>
 .settings {
   display: grid;
-  gap: 16px;
+  gap: var(--space-7);
   max-width: 720px;
 }
 
@@ -150,14 +150,14 @@ async function switchLearner(id: number): Promise<void> {
 
 .panel-title {
   margin: 0 0 8px;
-  font-size: 18px;
+  font-size: var(--fs-18);
   font-weight: 600;
 }
 
 .panel-text {
   margin: 8px 0;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--fs-15);
 }
 
 .book-list {
@@ -165,17 +165,17 @@ async function switchLearner(id: number): Promise<void> {
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 8px;
-  font-size: 15px;
+  gap: var(--space-3);
+  font-size: var(--fs-15);
 }
 
 .book-list li {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: var(--space-1) var(--space-4);
   padding: 10px 14px;
   border-radius: 10px;
-  background: #fbfaf7;
+  background: var(--surface);
 }
 
 .panel-warning {
@@ -184,7 +184,7 @@ async function switchLearner(id: number): Promise<void> {
   border-radius: 10px;
   background: var(--amber-soft);
   color: var(--amber);
-  font-size: 15px;
+  font-size: var(--fs-15);
 }
 
 .panel-message {
@@ -193,7 +193,7 @@ async function switchLearner(id: number): Promise<void> {
   border-radius: 10px;
   background: var(--green-soft);
   color: var(--green);
-  font-size: 15px;
+  font-size: var(--fs-15);
 }
 
 .import-box {
@@ -204,22 +204,22 @@ async function switchLearner(id: number): Promise<void> {
 
 .btn-switch {
   margin-left: auto;
-  min-height: 34px;
+  min-height: var(--tap-sm);
   padding: 0 12px;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .panel-error {
   margin: 10px 0 0;
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .panel-steps {
   margin: 8px 0;
   padding-left: 20px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--fs-15);
 }
 
 .url-list {
@@ -228,14 +228,14 @@ async function switchLearner(id: number): Promise<void> {
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .url-list code {
   padding: 8px 12px;
   border-radius: 8px;
-  background: #f1eee6;
-  font-size: 16px;
+  background: var(--chip-bg);
+  font-size: var(--fs-16);
 }
 
 .learner-list {
@@ -243,17 +243,17 @@ async function switchLearner(id: number): Promise<void> {
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .learner-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-4);
   padding: 10px 14px;
   border-radius: 10px;
-  background: #fbfaf7;
-  font-size: 17px;
+  background: var(--surface);
+  font-size: var(--fs-17);
 }
 
 .learner-current {
@@ -261,22 +261,22 @@ async function switchLearner(id: number): Promise<void> {
   border-radius: 999px;
   background: var(--green-soft);
   color: var(--green);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .add-form {
   display: flex;
-  gap: 10px;
+  gap: var(--space-4);
 }
 
 .add-input {
   flex: 1;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--tap-lg);
   padding: 0 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: #fcfbf8;
-  font-size: 16px;
+  background: var(--input-bg);
+  font-size: var(--fs-16);
 }
 </style>

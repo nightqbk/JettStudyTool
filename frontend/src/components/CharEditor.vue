@@ -96,7 +96,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(31, 35, 40, 0.35);
+  background: var(--scrim-strong);
 }
 
 .sheet {
@@ -112,7 +112,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 .sheet-title {
   margin: 0 0 16px;
-  font-size: 18px;
+  font-size: var(--fs-18);
   font-weight: 600;
 }
 
@@ -124,7 +124,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .field-label {
   display: block;
   margin-bottom: 6px;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
 }
 
@@ -133,8 +133,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fcfbf8;
-  font-size: 16px;
+  background: var(--input-bg);
+  font-size: var(--fs-16);
 }
 
 .field-input:focus {
@@ -150,12 +150,12 @@ textarea.field-input {
 .sheet-error {
   margin: 0 0 12px;
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .sheet-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
+  gap: var(--space-5);
 }
 </style>

@@ -257,31 +257,31 @@ onBeforeUnmount(() => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  gap: 10px;
+  gap: var(--space-4);
 }
 .run-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-5);
   flex-wrap: wrap;
   padding: 0 4px;
 }
 .run-progress, .run-bar-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-4);
 }
 .run-clock {
-  font-size: 26px;
+  font-size: var(--fs-26);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
 }
-.run-clock.is-low { color: #c0392b; }
-.run-step { font-size: 15px; color: var(--muted); }
-.run-learner { font-size: 14px; color: var(--muted); }
-.exit-btn { min-height: 40px; padding: 0 16px; }
+.run-clock.is-low { color: var(--danger); }
+.run-step { font-size: var(--fs-15); color: var(--muted); }
+.run-learner { font-size: var(--fs-14); color: var(--muted); }
+.exit-btn { min-height: var(--tap-md); padding: 0 16px; }
 .run-stage {
   display: flex;
   flex: 1 0 auto;
@@ -292,7 +292,7 @@ onBeforeUnmount(() => {
 .run-stage > * { width: 100%; max-width: 960px; }
 .empty { padding: 24px; text-align: center; }
 @media (max-width: 639px) {
-  .run-clock { font-size: 22px; }
+  .run-clock { font-size: var(--fs-22); }
   .run-learner { display: none; }
 }
 </style>

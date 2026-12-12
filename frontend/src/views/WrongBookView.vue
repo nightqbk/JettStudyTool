@@ -127,7 +127,7 @@ watch(() => store.learnerId, load)
 <style scoped>
 .wrongbook {
   display: grid;
-  gap: 16px;
+  gap: var(--space-7);
   max-width: 900px;
   margin: 0 auto;
 }
@@ -139,20 +139,20 @@ watch(() => store.learnerId, load)
 
 .empty-title {
   margin: 0 0 8px;
-  font-size: 20px;
+  font-size: var(--fs-20);
   font-weight: 600;
 }
 
 .empty p {
   margin: 0 0 16px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--fs-15);
 }
 
 .empty-actions {
   display: flex;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-4);
 }
 
 .wrongbook-head {
@@ -160,25 +160,25 @@ watch(() => store.learnerId, load)
   align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .wrongbook-title {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--fs-20);
   font-weight: 600;
 }
 
 .wrongbook-lead {
   margin: 4px 0 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .wrongbook-error {
   margin: 0;
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .group {
@@ -188,7 +188,7 @@ watch(() => store.learnerId, load)
 .group-title {
   margin: 0 0 10px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 500;
 }
 
@@ -197,17 +197,17 @@ watch(() => store.learnerId, load)
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 10px;
+  gap: var(--space-4);
 }
 
 .item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 4px 14px;
+  gap: var(--space-1) var(--space-6);
   padding: 10px 12px;
   border-radius: 12px;
-  background: #fbfaf7;
+  background: var(--surface);
 }
 
 .item-char {
@@ -221,7 +221,7 @@ watch(() => store.learnerId, load)
   background: var(--card);
   color: var(--ink);
   font-family: var(--kai);
-  font-size: 44px;
+  font-size: var(--fs-44);
   line-height: 1;
   text-decoration: none;
 }
@@ -230,18 +230,18 @@ watch(() => store.learnerId, load)
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: var(--space-1) var(--space-3);
 }
 
 .item-pinyin {
   font-family: var(--pinyin);
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 
 .item-level {
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--fs-11);
   font-weight: 600;
   line-height: 18px;
 }
@@ -258,7 +258,7 @@ watch(() => store.learnerId, load)
 
 .item-meta {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .item-meta.is-streak {
@@ -268,13 +268,13 @@ watch(() => store.learnerId, load)
 
 .item-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .item-actions .btn {
   min-height: 36px;
   padding: 0 14px;
-  font-size: 14px;
+  font-size: var(--fs-14);
   text-decoration: none;
 }
 

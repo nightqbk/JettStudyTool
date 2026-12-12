@@ -156,7 +156,7 @@ watch(() => store.learnerId, load)
 <style scoped>
 .history {
   display: grid;
-  gap: 16px;
+  gap: var(--space-7);
   max-width: 900px;
   margin: 0 auto;
 }
@@ -168,44 +168,44 @@ watch(() => store.learnerId, load)
 
 .empty-title {
   margin: 0 0 8px;
-  font-size: 20px;
+  font-size: var(--fs-20);
   font-weight: 600;
 }
 
 .empty p {
   margin: 0 0 16px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--fs-15);
 }
 
 .empty-actions {
   display: flex;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-4);
 }
 
 .history-title {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--fs-20);
   font-weight: 600;
 }
 
 .history-lead {
   margin: 4px 0 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .history-error {
   margin: 0;
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-5);
 }
 
 .stat {
@@ -216,23 +216,23 @@ watch(() => store.learnerId, load)
 
 .stat-label {
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .stat-value {
-  font-size: 28px;
+  font-size: var(--fs-28);
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
 }
 
 .stat-value small {
-  font-size: 15px;
+  font-size: var(--fs-15);
   font-weight: 500;
 }
 
 .stat-note {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 .day {
@@ -249,20 +249,20 @@ watch(() => store.learnerId, load)
   flex-wrap: wrap;
   gap: 2px 12px;
   margin: 0 0 10px;
-  font-size: 16px;
+  font-size: var(--fs-16);
   font-weight: 600;
 }
 
 .day-weekday {
   margin-left: 6px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 500;
 }
 
 .day-summary {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-13);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -270,7 +270,7 @@ watch(() => store.learnerId, load)
 .log-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, 76px);
-  gap: 8px;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -290,26 +290,26 @@ watch(() => store.learnerId, load)
 }
 
 .log-chip:hover {
-  border-color: #cfc8b8;
-  background: #fbfaf7;
+  border-color: var(--line-hover);
+  background: var(--surface);
 }
 
 .log-char {
   font-family: var(--kai);
-  font-size: 32px;
+  font-size: var(--fs-32);
   line-height: 1.15;
 }
 
 .log-time {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 
 .log-seconds {
   color: var(--green);
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
@@ -317,7 +317,7 @@ watch(() => store.learnerId, load)
 .history-limit {
   margin: 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-14);
   text-align: center;
 }
 

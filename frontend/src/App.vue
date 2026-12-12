@@ -93,10 +93,10 @@ async function onSwitch(event: Event): Promise<void> {
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-5);
   padding: 8px 16px;
   padding-top: calc(8px + env(safe-area-inset-top));
-  background: rgba(246, 244, 239, 0.92);
+  background: var(--bg-glass);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
@@ -104,7 +104,7 @@ async function onSwitch(event: Event): Promise<void> {
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
   margin-right: auto;
   color: var(--ink);
   text-decoration: none;
@@ -120,16 +120,16 @@ async function onSwitch(event: Event): Promise<void> {
   background: var(--accent);
   color: var(--on-accent);
   font-family: var(--kai);
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 
 .brand-name {
-  font-size: 17px;
+  font-size: var(--fs-17);
 }
 
 .app-nav {
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .app-nav-link {
@@ -137,7 +137,7 @@ async function onSwitch(event: Event): Promise<void> {
   border-radius: 999px;
   color: var(--muted);
   text-decoration: none;
-  font-size: 15px;
+  font-size: var(--fs-15);
   font-weight: 500;
 }
 
@@ -156,7 +156,7 @@ async function onSwitch(event: Event): Promise<void> {
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 600;
   line-height: 1;
 }
@@ -167,7 +167,7 @@ async function onSwitch(event: Event): Promise<void> {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--card);
-  font-size: 15px;
+  font-size: var(--fs-15);
 }
 
 /* 学字页手机上的菜单开关，默认隐藏（只在窄屏显示） */
@@ -178,7 +178,7 @@ async function onSwitch(event: Event): Promise<void> {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--card);
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
 }
 
@@ -186,7 +186,7 @@ async function onSwitch(event: Event): Promise<void> {
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: rgba(31, 35, 40, 0.28);
+  background: var(--scrim);
 }
 
 .app-main {
@@ -264,7 +264,7 @@ async function onSwitch(event: Event): Promise<void> {
   .app.is-study.is-menu-open .app-bar {
     z-index: 30;
     flex-wrap: wrap;
-    box-shadow: 0 6px 18px rgba(31, 35, 40, 0.14);
+    box-shadow: var(--shadow-menu);
   }
 
   .app.is-study.is-menu-open .app-nav {

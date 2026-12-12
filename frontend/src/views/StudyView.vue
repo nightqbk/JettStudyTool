@@ -535,7 +535,7 @@ function onPageHide(): void {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-4);
   min-height: 0;
 }
 
@@ -543,12 +543,12 @@ function onPageHide(): void {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 10px;
+  gap: var(--space-3) var(--space-4);
 }
 
 .books-progress {
   margin-left: auto;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -557,25 +557,25 @@ function onPageHide(): void {
   display: flex;
   flex: 1 1 200px;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
 .scope-label {
   flex: 0 0 auto;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
 }
 
 .lesson-select {
   flex: 1;
   min-width: 0;
-  min-height: 40px;
+  min-height: var(--tap-md);
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--card);
-  font-size: 16px;
+  font-size: var(--fs-16);
   text-overflow: ellipsis;
 }
 
@@ -583,16 +583,16 @@ function onPageHide(): void {
   display: flex;
   padding: 3px;
   border-radius: 999px;
-  background: #f1eee6;
+  background: var(--chip-bg);
 }
 
 .mode-btn {
-  min-height: 34px;
+  min-height: var(--tap-sm);
   padding: 0 14px;
   border: 0;
   border-radius: 999px;
   background: transparent;
-  font-size: 14px;
+  font-size: var(--fs-14);
   white-space: nowrap;
   color: var(--muted);
 }
@@ -604,30 +604,30 @@ function onPageHide(): void {
 }
 
 .reshuffle-btn {
-  min-height: 40px;
+  min-height: var(--tap-md);
   padding: 0 14px;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 /* 手机上才需要在菜单里补充“编辑”和“翻页显隐”，电脑上字卡标题行已有编辑按钮 */
 .menu-action {
   display: none;
-  min-height: 40px;
+  min-height: var(--tap-md);
   padding: 0 14px;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .chars-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--space-1) var(--space-5);
   min-height: 24px;
 }
 
 .chars-title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fs-16);
   font-weight: 600;
 }
 
@@ -635,16 +635,16 @@ function onPageHide(): void {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--space-1) var(--space-5);
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
 }
 
 .legend {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .legend-dot {
@@ -662,14 +662,14 @@ function onPageHide(): void {
 }
 
 .random-note {
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--amber);
 }
 
 .chars-link {
   margin-left: auto;
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .study-stage {
@@ -781,7 +781,7 @@ function onPageHide(): void {
 
 @media (max-width: 639px) {
   .study {
-    gap: 8px;
+    gap: var(--space-3);
   }
 
   .scope-field {
@@ -807,7 +807,7 @@ function onPageHide(): void {
     border: 1px solid var(--line);
     border-radius: 12px;
     background: var(--card);
-    box-shadow: 0 4px 12px rgba(31, 35, 40, 0.14);
+    box-shadow: var(--shadow-pop);
   }
 
   .menu-action {

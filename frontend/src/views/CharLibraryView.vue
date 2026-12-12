@@ -195,42 +195,42 @@ function open(char: string): void {
 <style scoped>
 .library {
   display: grid;
-  gap: 16px;
+  gap: var(--space-7);
 }
 
 .books {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-5);
   flex-wrap: wrap;
 }
 
 .scope-field {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
 .scope-label {
   flex: 0 0 auto;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
 }
 
 .scope-toggle {
   flex: 1;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--tap-lg);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-3);
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--card);
-  font-size: 16px;
+  font-size: var(--fs-16);
   text-align: left;
 }
 
@@ -246,7 +246,7 @@ function open(char: string): void {
 
 .scope-panel {
   display: grid;
-  gap: 10px;
+  gap: var(--space-4);
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -255,7 +255,7 @@ function open(char: string): void {
 
 .scope-panel-head {
   display: flex;
-  gap: 16px;
+  gap: var(--space-7);
 }
 
 .link-btn {
@@ -264,13 +264,13 @@ function open(char: string): void {
   border: 0;
   background: transparent;
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 
 .scope-options {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 6px 14px;
+  gap: var(--space-2) var(--space-6);
   max-height: 280px;
   overflow-y: auto;
 }
@@ -278,9 +278,9 @@ function open(char: string): void {
 .scope-option {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--fs-14);
   cursor: pointer;
 }
 
@@ -299,7 +299,7 @@ function open(char: string): void {
 
 .scope-option-count {
   flex: 0 0 auto;
-  font-size: 13px;
+  font-size: var(--fs-13);
   color: var(--muted);
 }
 
@@ -307,18 +307,18 @@ function open(char: string): void {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  gap: var(--space-3) var(--space-7);
 }
 
 .filter-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .filter-label {
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
 }
 
@@ -328,7 +328,7 @@ function open(char: string): void {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--card);
-  font-size: 15px;
+  font-size: var(--fs-15);
   color: var(--muted);
 }
 
@@ -345,7 +345,7 @@ function open(char: string): void {
 
 .library-title {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--fs-17);
   font-weight: 600;
 }
 
@@ -353,16 +353,16 @@ function open(char: string): void {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--space-1) var(--space-5);
   margin: 2px 0 0;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
 }
 
 .legend {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .legend-dot {
@@ -381,7 +381,7 @@ function open(char: string): void {
 
 .library-hint {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
 }
 
@@ -403,7 +403,7 @@ function open(char: string): void {
   .filter-btn {
     min-height: 36px;
     padding: 0 12px;
-    font-size: 14px;
+    font-size: var(--fs-14);
   }
 }
 </style>
